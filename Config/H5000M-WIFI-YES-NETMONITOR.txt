@@ -86,30 +86,95 @@ CONFIG_PACKAGE_ca-bundle=y
 #
 # 2026-11-18 禁用整条 honk 链。原先 honk-core 的 BPF CO-RE 需要内核 BTF，
 # 会把 tools/dwarves（pahole）和 kernel DEBUG_INFO/BTF 拉入关键路径；
-# 实测完整构建 2h27m54。关闭后 H5000M 不再安装/编译 honk，也不生成 BTF。
+# 实测完整构建 2h27m54。关闭后 H5000M 不再安装/编译 honk。
 #
 # 主包与 honk-only 数据依赖显式置 n：
 CONFIG_PACKAGE_honk=n
 CONFIG_PACKAGE_luci-app-honk=n
 CONFIG_PACKAGE_luci-i18n-honk-zh-cn=n
-CONFIG_PACKAGE_v2ray-geoip=n
-CONFIG_PACKAGE_v2ray-geosite=n
-#
-# 共享依赖不在这里硬关：
-#   - kmod-sched-core / kmod-sched-bpf 仍被 bridger 默认依赖，无法随 honk 关闭；
-#   - kmod-veth / kmod-nft-queue 仍由 GENERAL.txt 选中；
-#   - ca-bundle 仍由上方 taygedo 段选中；
-#   - rpcd-mod-ucode / unzip / jsonfilter 交给其他包或 base-files 解析，
-#     不再由本配置显式选中。
-#
-# 内核 BTF 也一并关闭（否则仍会编 tools/dwarves）：
-# CONFIG_KERNEL_DEBUG_INFO is not set
-# CONFIG_KERNEL_DEBUG_INFO_BTF is not set
-# CONFIG_KERNEL_DEBUG_INFO_BTF_MODULES is not set
 #
 # 脚本与 workflow 分支保留但休眠：WRT-CORE 只有在配置出现
 # CONFIG_PACKAGE_luci-app-honk=y 时才导入包并跑 Rust 预编译。
-# 恢复时把上述 =n 改回 =y，并恢复 BTF 三件套；参数见 commit 1a2e541。
+# 恢复时把上述 =n 改回 =y；参数见 commit 1a2e541。
+#
+# ⚠️ 注意：下方 daeuniverse 段需要 v2ray-geoip / v2ray-geosite（dae 的
+# 硬依赖），故这两个包不再随 honk 一起置 n —— 它们由 dae 段显式选中。
+# kmod-sched-core / kmod-sched-bpf / kmod-veth / ca-bundle 同理。
+#
+# 内核 BTF 也不再关闭：dae 的 CO-RE 必须要它（见下方 daeuniverse 段）。
+
+# ===== luci-app-daeuniverse：DAE Universe（dae 核心，自用）=====
+#
+# 包来源：https://github.com/QiuSimons/luci-app-daeuniverse（分支 master）。
+# 仓库内含三个包：dae / honk / luci-app-daeuniverse。本配置只启用
+# luci-app-daeuniverse + dae，**不启用 honk**（honk 已在上面整条禁用，
+# 且本仓库另有 QiuSimons/luci-app-honk 的独立取包链，两个源都叫 honk，
+# 同时导入必然撞名）。
+#
+# 构成：
+#   - luci-app-daeuniverse —— LuCI 界面 + /etc/init.d/daeuniverse 服务脚本
+#     + 98-daeuniverse 热插拔 + RPCD ucode 后端 + Doona 面板静态资源。
+#     LUCI_PKGARCH=all，纯文本架构，无编译。
+#   - dae —— /usr/bin/dae，olicesx/dae 的 kdae 分支。**Go + eBPF** 实现，
+#     本仓库不走 buildroot 内编译：Scripts/Build-Dae-Prebuilt.sh 在 runner 侧
+#     预编译 dae.bin，Build/Compile 的 build_dae_core.sh --if-needed 见到
+#     同 target 的 stamp 直接跳过打包。
+#
+# 为什么不选 DAE_USE_VMLINUX_BTF：已核实 immortalwrt 主树、packages feed
+# 与 openwrt/packages **都不存在 vmlinux-btf 这个包**，dae 的 BTF choice 若落到
+# 该分支，依赖一个不存在的包 → defconfig 阶段 dae 被静默丢弃，
+# 表现为「编译全绿、固件里没有 dae」。因此必须走内核 BTF。
+CONFIG_PACKAGE_luci-app-daeuniverse=y
+CONFIG_PACKAGE_luci-i18n-daeuniverse-zh-cn=y
+CONFIG_DAEU_WITH_DAE=y
+# 不导入上游的 honk 包（见上），故 DAEU_WITH_HONK 必须关掉：
+# luci-app-daeuniverse 的 LUCI_DEPENDS 是 +DAEU_WITH_HONK:honk，
+# 留着 y 会给一个未导入的包加依赖，apk 解析直接失败。
+# CONFIG_DAEU_WITH_HONK is not set
+
+# dae 主包（由 DAEU_WITH_DAE 条件依赖拉入，此处显式选中防依赖链变动时静默缺包）
+CONFIG_PACKAGE_dae=y
+
+# ----- dae 的运行期依赖（按 dae/Makefile 的 DEPENDS 逐项显式选中）-----
+# 做法与 NetWiz / netmonitor 配置一致：依赖只靠 DEPENDS 隐式解析时，
+# 一旦上游调整打包或某依赖在别的配置层被置 =n，make defconfig 后会缺功能组件。
+#   +ca-bundle                     —— 上面 taygedo 段已选中
+#   +kmod-sched-core +kmod-sched-bpf +kmod-veth
+#   +v2ray-geoip +v2ray-geosite    —— feed 的 net/v2ray-geodata 提供
+CONFIG_PACKAGE_kmod-sched-core=y
+CONFIG_PACKAGE_kmod-sched-bpf=y
+CONFIG_PACKAGE_kmod-veth=y
+CONFIG_PACKAGE_v2ray-geoip=y
+CONFIG_PACKAGE_v2ray-geosite=y
+# luci-app-daeuniverse 的 LUCI_DEPENDS 含 +unzip（Doona 面板下载脚本用）
+CONFIG_PACKAGE_unzip=y
+
+# ----- 内核侧：dae 的 eBPF CO-RE 硬前提 -----
+# dae/Makefile 的 description 明确要求：
+#   CONFIG_KERNEL_CGROUP_BPF / CONFIG_KERNEL_BPF_EVENTS /
+#   CONFIG_KERNEL_KPROBES / CONFIG_KERNEL_KPROBE_EVENTS /
+#   CONFIG_KERNEL_DEBUG_INFO_BTF（或选 DAE_USE_VMLINUX_BTF，但该包不存在）
+#
+# KERNEL_DEBUG_INFO_BTF 的 Kconfig 约束（config/Config-kernel.in）：
+#   depends on KERNEL_DEBUG_INFO && !KERNEL_DEBUG_INFO_REDUCED
+#   select DWARVES
+# 即三者必须同时成立：DEBUG_INFO=y、BTF=y、REDUCED 显式关掉。
+# 只写 BTF=y 而不关 REDUCED 的话，BTF 会被 Kconfig 判为不可选，
+# dae 的 BTF choice 随即落到 vmlinux-btf 分支 → 依赖不存在的包 → 静默丢包。
+CONFIG_KERNEL_DEBUG_INFO=y
+CONFIG_KERNEL_DEBUG_INFO_BTF=y
+# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
+# BTF 打开后 KERNEL_BPF_EVENTS 默认 y（default y if KERNEL_DEBUG_INFO_BTF），
+# 这里仍显式选中；BPF_EVENTS 会 select KERNEL_KPROBES。
+CONFIG_KERNEL_BPF_EVENTS=y
+CONFIG_KERNEL_KPROBES=y
+CONFIG_KERNEL_CGROUP_BPF=y
+#
+# 以下两个符号在 Kconfig 里**没有 prompt**（自动推导），刻意不写：
+#   KERNEL_KPROBE_EVENTS        —— `bool` + `default y if KERNEL_KPROBES`
+#   KERNEL_DEBUG_INFO_BTF_MODULES —— `def_bool y` + `depends on KERNEL_DEBUG_INFO_BTF`
+# 手写无 prompt 的符号进 .config 会被 kconfig 忽略甚至告警；
+# 它们已分别由上面的 KPROBES / BTF 保证为 y。
 
 # MT 相关包一律交给 MT_MODE 决定：Scripts/ApplyMTMode.sh 在本层之后执行，
 # 会用 =n 覆盖本文件可能写入的任何 MT 包，故本文件不声明任何 MT 包。

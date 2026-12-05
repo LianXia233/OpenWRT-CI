@@ -1,5 +1,112 @@
 # 更新日志
 
+## [2026-12-06] H5000M 自用配置接入 luci-app-daeuniverse（dae 核心）
+
+### 背景
+
+- 需要在自用配置 `Config/H5000M-WIFI-YES-NETMONITOR.txt` 中加入
+  [QiuSimons/luci-app-daeuniverse](https://github.com/QiuSimons/luci-app-daeuniverse)，
+  并确保能成功编译。
+- 该仓库含三个包：`dae`（olicesx/dae 的 kdae 分支，Go + eBPF）、
+  `honk`、`luci-app-daeuniverse`（LuCI 壳）。
+- 接入前逐项核实了依赖与冲突，发现四个必须处理的硬问题（详见下方「变更」）。
+
+### 变更
+
+- **新增 `Scripts/Packages-Daeuniverse.sh`**（取包，与 `Packages-Honk.sh` 同一套边界）：
+  - 只取 `dae` 与 `luci-app-daeuniverse`，**不取上游的 `honk/`** —— 本仓库已有
+    独立的 honk 链（`Packages-Honk.sh` 从 QiuSimons/luci-app-honk 取包），两个源
+    都叫 `honk`，同时导入必然撞名。
+  - **剔除 `feeds/packages/net/dae`**：immortalwrt/packages 的 `net/dae` 定义的是
+    官方 daeuniverse/dae 2.0.0（走 `golang/host` + `bpf-headers` 在 buildroot 内
+    源码编译），与本仓库要用的 QiuSimons kdae 分支**包名完全相同**。两者并存时
+    OpenWrt 在 scan 阶段随机取其一，表现为「编译全绿但固件里的 dae 不是预期版本」。
+    清理同时覆盖实体目录与 `package/feeds/*` 下由 `scripts/feeds` 建的符号链接
+    （只删实体目录会留下悬空软链，scan 阶段仍会把它当成一个包）。
+  - **刻意不删 `net/daed`**：daed 是独立的 Go 二进制（dae-wing），其 `DEPENDS` 只有
+    `kmod-sched-*` / `kmod-xdp-sockets-diag` / `kmod-veth` / `ca-bundle`，并不依赖
+    dae 包，删掉属于无谓的连带损伤。
+  - 清掉可能混入的预编译 `dae.bin` / `.stamp`：`build_dae_core.sh --if-needed` 会把
+    「无 stamp 的 bin」当成预编译直接采用，一旦混入 `aarch64_generic` 的旧 core，
+    Cortex-A53 上 apk 直接拒装。
+  - 补齐可执行位（`build_dae_core.sh` / `init.d` / `hotplug` / `uci-defaults` /
+    `download_dashboard.sh`）与 CRLF → LF 行尾归一化（本脚本落盘晚于 WRT-CORE 的
+    「脚本格式规整」步骤，必须就地转换；只处理文本文件，跳过含 NUL 的二进制）。
+
+- **新增 `Scripts/Build-Dae-Prebuilt.sh`**（runner 侧预编译 dae-core）：
+  - dae 的 `Build/Compile` 在 `files/dae.bin` 缺失时会现场 clone 源码 + 子模块并用
+    Go 1.27 编译，而 buildroot 的包构建环境 PATH 被收敛、`build_dir` 每轮清空，
+    等于每次冷编一遍并放大网络失败面。因此与 honk / fm350 / mt5700 一致，改为
+    runner 侧预编译，产物落到 `package/dae/files/dae.bin` + `.stamp`，
+    `Build/Compile` 的 `--if-needed` 见到同 target 的 stamp 直接跳过打包。
+  - 传入 `SRC_DIR` 让 `build_dae_core.sh` 跳过它自己的 clone（它默认 clone 到
+    `$SCRIPT_DIR/dae-src`，即包目录内 —— 既污染包目录也享受不到缓存）。
+  - 源码钉死 commit 并递归初始化两个 `dae_bpf_headers` 子模块（缺了 `go generate`
+    会在找 BPF 头文件时失败）；源码放在 `.rust-build/dae/src` 随缓存复用。
+  - 宿主依赖装 `clang` / `llvm` / `file`（`go generate` 用 clang 生成 BPF 对象、
+    `llvm-strip` 剥离调试信息），与上游 `build-packages.yml` 的 `prebuild-dae` job
+    同一套 apt 包。Go 不重复安装 —— CI 的「预检 Go 工具链」步骤已保证
+    `/usr/bin/go`，这里只做可用性复核，缺了直接失败并指向那一步。
+  - **stamp 契约**：`build_dae_core.sh` 写的 stamp 内容是 `<arch>-linux`（不是
+    Rust 那边的 triple），脚本按同一口径生成并回验，不一致直接失败 ——
+    否则 `Build/Compile` 会判为「target changed」而在 buildroot 内重编。
+  - 产物校验：静态链接 ELF + `readelf` 架构匹配。
+
+- **`Config/H5000M-WIFI-YES-NETMONITOR.txt`**：
+  - 新增 `luci-app-daeuniverse` + `luci-i18n-daeuniverse-zh-cn` + `dae` 段。
+  - `CONFIG_DAEU_WITH_HONK` 显式关闭：luci 壳的 `LUCI_DEPENDS` 是
+    `+DAEU_WITH_HONK:honk`，留着默认的 y 会给一个未导入的包加依赖，apk 解析直接失败。
+  - **必须走内核 BTF**：已核实 immortalwrt 主树、packages feed 与 openwrt/packages
+    **都不存在 `vmlinux-btf` 包**。dae 的 BTF choice 若落到 `DAE_USE_VMLINUX_BTF`
+    分支，会依赖一个不存在的包 → defconfig 阶段 dae 被静默丢弃，表现为
+    「编译全绿、固件里没有 dae」。故打开 `KERNEL_DEBUG_INFO_BTF=y`，并按其 Kconfig
+    约束（`depends on KERNEL_DEBUG_INFO && !KERNEL_DEBUG_INFO_REDUCED`）同时打开
+    `KERNEL_DEBUG_INFO=y`、显式关掉 `KERNEL_DEBUG_INFO_REDUCED`。
+  - 内核 eBPF 前提：`KERNEL_BPF_EVENTS` / `KERNEL_KPROBES` / `KERNEL_CGROUP_BPF`。
+  - **不手写无 prompt 的自动符号**：`KERNEL_KPROBE_EVENTS`（`default y if
+    KERNEL_KPROBES`）与 `KERNEL_DEBUG_INFO_BTF_MODULES`（`def_bool y`）在 Kconfig
+    里没有 prompt，由上述符号自动推导，手写进 `.config` 会被 kconfig 忽略甚至告警。
+  - 依赖包按 `dae/Makefile` 的 `DEPENDS` 逐项显式选中（`kmod-sched-core` /
+    `kmod-sched-bpf` / `kmod-veth` / `v2ray-geoip` / `v2ray-geosite` / `unzip`）——
+    做法与 NetWiz / netmonitor 一致，避免依赖链变动时静默缺包。
+  - **与既有 honk 段的 `=n` 协同**：`v2ray-geoip` / `v2ray-geosite` 原先随 honk
+    一起置 n，但它们是 dae 的硬依赖，故从 honk 段移除、改由 dae 段显式选中
+    （配置层已复核无重复符号，后写不会覆盖前写）。内核 BTF 三件套同理不再关闭。
+    `honk` / `luci-app-honk` / `luci-i18n-honk-zh-cn` 仍保持 `=n`，整条 honk 链继续休眠。
+
+- **`.github/workflows/WRT-CORE.yml`**（三步 + 两个缓存步骤，全部配置驱动，
+  `env.WRT_DAEU` 由配置文件是否写了 `CONFIG_PACKAGE_luci-app-daeuniverse=y` 推导，
+  当前仅自用配置命中，其余机型零影响）：
+  - 「导入 luci-app-daeuniverse」—— 位于「更新 feeds 软件源」之后、`defconfig` 之前
+    （包未就位时该符号是孤立符号，会被连依赖一起静默丢弃；luci 壳走
+    `feeds/luci/luci.mk`，故也必须晚于 feeds）。
+  - 「校验 luci-app-daeuniverse 已选中且 BTF / eBPF 前提就绪」—— 覆盖五类真实失败
+    形态：包目录缺失、`.config` 未选中、BTF choice 落到 `vmlinux-btf`、内核 eBPF
+    前提缺失、feed 同名 `dae` 未被剔除。放在下载与编译之前，失配立刻红。
+  - 「预编译 dae 后端（Go + eBPF）」—— **必须排在「预检 Go 工具链」之后**
+    （dae 的 go.mod 要求较新的 Go），产物与 stamp 双重落点复核。
+  - dae 专属缓存（`wrt-dae-<target>-<hash>`）：dae 不复用 `.rust-build` 缓存 ——
+    那份的 key 由 Cargo.lock / honk 指纹算出、与 dae 无关，且它的 save 步骤排在
+    dae 预编译**之前**，产物根本进不去。key 绑定 `dae/Makefile` 全文（含
+    `DAE_SRC_URL` / `DAE_SRC_VERSION`），上游升版自动失效。
+
+### 验证
+
+- `python3 -c 'yaml.safe_load(...)'` 解析通过，步骤数 50；全部 `run` 块过 `bash -n`；
+  新增脚本 `bash -n` 通过。
+- 步骤顺序断言通过：`更新 feeds(12) < 导入(19) < defconfig(21) < 校验(28) <
+  预检 Go(39) < 计算 dae 缓存键(40) < 恢复缓存(41) < 预编译 dae(42) <
+  保存缓存(43) < 编译固件(44)`；`cache-dae-restore` 的 `id` 与 save 步骤的
+  `cache-hit` 引用配对无误。
+- 取包脚本端到端演练（真实 clone 上游 master `3c4cf95`）：feed 侧 `net/dae` 与
+  `package/feeds/packages/dae{,-geoip,-geosite}` 软链被清除、`net/daed` 与
+  `daed{,-geoip}` 完整保留、注入的伪造 `dae.bin` / `.stamp` 被清掉、五个脚本可执行位
+  补齐、168 个文本文件行尾复核为 LF、包版本 `dae 2026.12.05~6eb099a` /
+  `luci-app-daeuniverse 2.0.0` 正确。
+- 配置层复核：无重复 `CONFIG_*` 符号（后写不会覆盖前写），关键符号最终值符合预期。
+- 端到端编译验证依赖下一次定时/手动运行：确认「导入 luci-app-daeuniverse」与
+  「预编译 dae 后端」两步通过，且产物 manifest 中含 `dae` / `luci-app-daeuniverse`。
+
 ## [2026-11-26] 修复 NetWiz 两套 X86 构建：宿主 Go 缺失（Launchpad PPA 503）
 
 ### 背景

@@ -49,7 +49,7 @@
 | `*-NETWIZ-MT5700M` | H5000M / AP3000M / X86 | 母配置 **+ `luci-app-netwiz`** + MT5700M 方案 | `MT5700M` | 初学新手、向导式配网 + 5G（经典方案 A） |
 | `*-NETWIZ-FM350` | H5000M / AP3000M / X86 | 母配置 **+ `luci-app-netwiz`** + FM350 方案 | 无 (留空) | 初学新手、向导式配网 + FM350 模组 |
 | **自用配置** | | | | |
-| `H5000M-WIFI-YES-NETMONITOR` | H5000M | 母配置 + 网络监控 `netmonitor` + 每日签到 `taygedo` + eBPF 透明代理 `honk` | `MT5700`（固定） | 作者个人测试使用，独立归组 |
+| `H5000M-WIFI-YES-NETMONITOR` | H5000M | 母配置 + 网络监控 `netmonitor` + 每日签到 `taygedo` + eBPF 透明代理 `daeuniverse`（dae 核心） | `MT5700`（固定） | 作者个人测试使用，独立归组 |
 
 > \* 注：基础母配置本身不捆绑特定模组插件，编译时通过 **MT Mode** 下拉选项（`MT5700M` / `MT5700` / `NONE`）按需动态叠加。
 
@@ -64,7 +64,8 @@
 | NetWiz 配网向导 `netwiz` | — | — | ✅ | ✅ | ✅ | — |
 | 网络监控 `netmonitor` | — | — | — | — | — | ✅ |
 | 每日签到 `taygedo` | 🟡 可选 | 🟡 可选 | 🟡 可选 | 🟡 可选 | 🟡 可选 | ✅ |
-| eBPF 透明代理 `honk` | — | — | — | — | — | ✅ |
+| eBPF 透明代理 `honk` | — | — | — | — | — | — |
+| eBPF 透明代理 `daeuniverse`（dae 核心） | — | — | — | — | — | ✅ |
 | 在线升级 `online-upgrade` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 硬件风扇温控 `h5000m/airpi-fancontrol` | H5000M / AP3000M | 包含 | 包含 | 包含 | 包含 | 包含 |
 
@@ -86,6 +87,9 @@
 > **关于 `honk`**：eBPF 透明代理（dae 兼容）同样改为**配置驱动**——`Config/*.txt`
 > 写一行 `CONFIG_PACKAGE_luci-app-honk=y`，`Scripts/Packages-Honk.sh` 就会在
 > `defconfig` 之前把 `honk` / `luci-app-honk` 两个包放进 `package/`。
+> 注：自 2026-11-18 起 `H5000M-WIFI-YES-NETMONITOR` 把整条 honk 链显式置 `=n`
+> （脚本与 workflow 分支保留但休眠），改用下方的 `daeuniverse`（dae 核心）；
+> 恢复时把配置里的 `=n` 改回 `=y` 即可，参数见 commit `1a2e541`。
 > `honk-core` 是 Rust + eBPF 程序，**从源码编译**，但走仓库内其他 Rust 后端
 > 的同一链路：`defconfig` 之后由 `Scripts/Build-Honk-Prebuilt.sh` 在 runner
 > 侧用 rustup 官方 Rust SDK + Zig + bpf-linker 交叉编译，产物回填
@@ -110,6 +114,58 @@
 > 正式构建的「预编译全部 Rust 后端」第 ⑤ 段会执行
 > `Scripts/Build-Honk-Prebuilt.sh`，由它准备并校验 rustup / Zig / bpf-linker /
 > clang 等源码编译依赖，缺失或编译失败即红。
+
+> **关于 `daeuniverse`**：eBPF 透明代理（dae 核心）同样是**配置驱动**——
+> `Config/*.txt` 写一行 `CONFIG_PACKAGE_luci-app-daeuniverse=y`，
+> `Scripts/Packages-Daeuniverse.sh` 就会在 `defconfig` 之前把 `dae` 与
+> `luci-app-daeuniverse` 两个包放进 `package/`（上游
+> [`QiuSimons/luci-app-daeuniverse`](https://github.com/QiuSimons/luci-app-daeuniverse)
+> 的 `master` 分支；仓库内另有 `honk/` 目录，**刻意不导入**，避免与上面那条
+> `QiuSimons/luci-app-honk` 取包链撞名）。
+>
+> `dae` 是 **Go + eBPF** 实现（`olicesx/dae` 的 kdae 分支），上游 `Build/Compile`
+> 会现场 clone 源码 + `go generate` 产 BPF 对象。在 buildroot 内跑这条路风险很高
+> （PATH 被收敛、`build_dir` 每轮清空），因此本仓库与 `honk` 同一思路改为
+> **runner 侧预编译**：`Scripts/Build-Dae-Prebuilt.sh` 按 `.config` 里的
+> `CONFIG_TARGET_ARCH_PACKAGES` 判定架构，装好 clang / llvm / file，clone 钉死
+> `DAE_SRC_VERSION` 的源码并递归拉子模块（`dae_bpf_headers`），调上游
+> `build_dae_core.sh --if-needed` 产出 `package/dae/files/dae.bin` 与 `dae.bin.stamp`；
+> 随后 `Build/Compile` 的 `--if-needed` 见到 stamp 内容等于 `<arch>-linux` 即直接跳过。
+> 该产物连同源码树一起进独立的 Actions 缓存（key 含 `dae/Makefile` +
+> `build_dae_core.sh` + `Build-Dae-Prebuilt.sh` 的 sha1），避免每次冷编。
+>
+> ⚠️ **三个必须显式处理的坑**（少任一项都会「编译全绿但固件里没有 dae」）：
+>
+> 1. **feed 包名冲突**：immortalwrt `packages` feed 里的 `net/dae` 是官方
+>    daeuniverse/dae 2.0.0（buildroot 内源码编译），与本插件**包名完全相同**。
+>    并存时 OpenWrt scan 阶段随机取其一。取包脚本会删掉 feed 的实体目录与
+>    `package/feeds/*` 下的 `dae` / `dae-geoip` / `dae-geosite` 软链，只保留上游那份；
+>    `net/daed` **不动**（daed 是独立的 `dae-wing` 二进制，DEPENDS 不依赖 dae 包）。
+> 2. **`vmlinux-btf` 这个包不存在**：已核实 immortalwrt 主树、`immortalwrt/packages`
+>    与 `openwrt/packages` 三处都没有它。dae 的 BTF choice 一旦落到
+>    `DAE_USE_VMLINUX_BTF` 分支就会依赖不存在的包，defconfig 阶段 dae 被**静默丢弃**。
+>    因此必须强制走内核 BTF（见下一条）。
+> 3. **BTF 与 `DEBUG_INFO_REDUCED` 互斥**：`KERNEL_DEBUG_INFO_BTF` 的 Kconfig 是
+>    `depends on KERNEL_DEBUG_INFO && !KERNEL_DEBUG_INFO_REDUCED` + `select DWARVES`，
+>    而 `REDUCED` 默认 `y`。配置里必须**同时**写 `CONFIG_KERNEL_DEBUG_INFO=y`、
+>    `CONFIG_KERNEL_DEBUG_INFO_BTF=y`、`# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set`
+>    —— 只写 BTF 而不关 REDUCED，BTF 会被判为不可选，choice 随即落到第 2 条的死路。
+>
+> 此外 `luci-app-daeuniverse` 的 `LUCI_DEPENDS` 是 `+DAEU_WITH_HONK:honk`，
+> 而 `DAEU_WITH_HONK` **默认 `y`**；既然不导入上游的 `honk` 包，配置里必须显式写
+> `# CONFIG_DAEU_WITH_HONK is not set`，否则 apk 会解析到一个未导入的包而失败。
+> 取包脚本同时会清掉任何随上游带进来的预编译 `dae.bin` / `dae.bin.stamp`——因为
+> `build_dae_core.sh --if-needed` 会把「无 stamp 的 bin」当预编译直接采用，
+> 混入 `aarch64_generic` 旧 core 会在 Cortex-A53 上被 apk 拒装。
+>
+> `WRT-CORE.yml` 在编译前会校验包目录、`build_dae_core.sh` 可执行位、feed 同名包
+> 已清除、15 个 `CONFIG_*` 符号为 `y`、`CONFIG_KERNEL_DEBUG_INFO_REDUCED=y` 与
+> `CONFIG_DAE_USE_VMLINUX_BTF=y` 均**不成立**、`CONFIG_DAEU_WITH_HONK=y` 不成立；
+> 随后「预编译 dae 后端（Go + eBPF）」步骤（`timeout-minutes: 45`）执行
+> `Scripts/Build-Dae-Prebuilt.sh`，产物与 stamp 缺失即红。
+> 另注：`KERNEL_KPROBE_EVENTS`（`bool` + `default y if KERNEL_KPROBES`）与
+> `KERNEL_DEBUG_INFO_BTF_MODULES`（`def_bool y`）在 Kconfig 里**没有 prompt**，
+> 由上面选中项自动推导，刻意不写进 `.config`（手写会被 kconfig 忽略甚至告警）。
 
 ### 3. 在线升级 `luci-app-online-upgrade`（全机型内置）
 
@@ -303,6 +359,8 @@ OpenWRT-CI/
 │   ├── ApplyMTMode.sh        # MT 模组方案注入与配置组装
 │   ├── VerifyMTMode.sh       # 编译前驱动冲突语义安全拦截
 │   ├── Handles.sh            # 静态补丁应用与组件冲突修复
+│   ├── Packages-Daeuniverse.sh   # 配置驱动导入 dae + luci-app-daeuniverse（清 feed 同名包）
+│   ├── Build-Dae-Prebuilt.sh     # runner 侧预编译 dae 后端（Go + eBPF），回填 dae.bin + stamp
 │   └── Settings.sh           # 出厂默认 IP / Wi-Fi 编译期注入
 ├── docs/                     # GitHub Pages 静态落地页源码
 └── README.md                 # 固件说明文档
@@ -314,7 +372,7 @@ OpenWRT-CI/
 
 * 🐧 **底包源码**：[immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt)（X86 官方主线）· [VIKINGYFY/immortalwrt](https://github.com/VIKINGYFY/immortalwrt)（Filogic 硬件板级适配）
 * 👤 **编译框架**：[VIKINGYFY/OpenWRT-CI](https://github.com/VIKINGYFY/OpenWRT-CI)（优秀的开源自动化编译框架）
-* 👤 **模组与生态插件**：[FAN789](https://github.com/FAN789) · [luci-app-mt5700](https://github.com/LianXia233/luci-app-mt5700) · [luci-app-mt5700m](https://github.com/LianXia233/luci-app-mt5700m) · [luci-app-fm350](https://github.com/LianXia233/luci-app-fm350) · [luci-app-netwiz](https://github.com/huchd0/luci-app-netwiz) · [luci-app-h5000m-fancontrol](https://github.com/LianXia233/luci-app-h5000m-fancontrol) · [luci-app-h5000m-netmode](https://github.com/LianXia233/luci-app-h5000m-netmode)
+* 👤 **模组与生态插件**：[FAN789](https://github.com/FAN789) · [luci-app-mt5700](https://github.com/LianXia233/luci-app-mt5700) · [luci-app-mt5700m](https://github.com/LianXia233/luci-app-mt5700m) · [luci-app-fm350](https://github.com/LianXia233/luci-app-fm350) · [luci-app-netwiz](https://github.com/huchd0/luci-app-netwiz) · [luci-app-h5000m-fancontrol](https://github.com/LianXia233/luci-app-h5000m-fancontrol) · [luci-app-h5000m-netmode](https://github.com/LianXia233/luci-app-h5000m-netmode) · [luci-app-daeuniverse](https://github.com/QiuSimons/luci-app-daeuniverse)（dae 核心）
 
 ---
 
