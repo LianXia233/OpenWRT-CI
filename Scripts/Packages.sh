@@ -525,7 +525,21 @@ UPDATE_VERSION() {
 
 	for PKG_FILE in $PKG_FILES; do
 		local PKG_REPO=$(grep -Po "PKG_SOURCE_URL:=https://.*github.com/\K[^/]+/[^/]+(?=.*)" $PKG_FILE)
-		local PKG_TAG=$(curl -sL "https://api.github.com/repos/$PKG_REPO/releases" | jq -r "map(select(.prerelease == $PKG_MARK)) | first | .tag_name")
+
+		# GitHub API 鉴权：优先使用仓库 secret GH_API_TOKEN，未配置时退回匿名
+		# （匿名仅 60 次/小时，共享 runner 出口 IP 下很容易被限流，表现为解析出
+		#  空 tag、随后版本号比较静默跳过）。失败直接终止并给出可诊断原因。
+		local AUTH=()
+		if [ -n "${GH_API_TOKEN:-}" ]; then
+			AUTH=(-H "Authorization: Bearer ${GH_API_TOKEN}")
+		fi
+		local RELEASES_JSON
+		RELEASES_JSON=$(curl -fsSL --retry 3 --retry-all-errors --max-time 60 "${AUTH[@]}" \
+			"https://api.github.com/repos/$PKG_REPO/releases") || {
+			echo "::error::获取 $PKG_REPO 的 releases 失败（GitHub API 限流或网络错误）" >&2
+			return 1
+		}
+		local PKG_TAG=$(printf '%s' "$RELEASES_JSON" | jq -r "map(select(.prerelease == $PKG_MARK)) | first | .tag_name")
 
 		local OLD_VER=$(grep -Po "PKG_VERSION:=\K.*" "$PKG_FILE")
 		local OLD_URL=$(grep -Po "PKG_SOURCE_URL:=\K.*" "$PKG_FILE")
@@ -536,7 +550,14 @@ UPDATE_VERSION() {
 
 		local NEW_VER=$(echo $PKG_TAG | sed -E 's/[^0-9]+/\./g; s/^\.|\.$//g')
 		local NEW_URL=$(echo $PKG_URL | sed "s/\$(PKG_VERSION)/$NEW_VER/g; s/\$(PKG_NAME)/$PKG_NAME/g")
-		local NEW_HASH=$(curl -sL "$NEW_URL" | sha256sum | cut -d ' ' -f 1)
+		# 单独赋值再取第一列：local 会吞掉命令替换的退出码，配合 pipefail
+		# 时必须显式判断，否则下载失败会写进一个空哈希。
+		local NEW_HASH
+		NEW_HASH=$(curl -fsSL --retry 3 --retry-all-errors --max-time 300 "${AUTH[@]}" "$NEW_URL" \
+			| sha256sum | cut -d ' ' -f 1) || {
+			echo "::error::下载 $NEW_URL 失败，无法计算 $PKG_NAME 的 PKG_HASH" >&2
+			return 1
+		}
 
 		echo "old version: $OLD_VER $OLD_HASH"
 		echo "new version: $NEW_VER $NEW_HASH"

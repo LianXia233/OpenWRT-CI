@@ -57,6 +57,7 @@ jobs:
             BRANCH: master
 
     uses: ./.github/workflows/WRT-CORE.yml
+    secrets: inherit
     with:
       WRT_CONFIG: ${{ matrix.CONFIG }}
 
