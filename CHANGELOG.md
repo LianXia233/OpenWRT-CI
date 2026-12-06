@@ -1,47 +1,34 @@
 # 更新日志
 
-## [2026-12-06] CI 优化：预置 GitHub API PAT、修复 reusable secrets、升级 cache v5
+## [2026-12-06] CI 健壮性优化：修复 reusable secrets 传递、API 重试、cache v5
 
 ### 背景
 
-- 构建链路里的 GitHub API 调用混用匿名请求与内置 `GITHUB_TOKEN`：
-  匿名只有 60 次/小时，托管 runner 出口 IP 共享，极易触发限流；
-  而 `Scripts/Packages.sh` 的版本查询失败时会静默拿到空 tag。
 - `WRT-CORE.yml` 的 `on.workflow_call` 从未声明 `secrets`，导致步骤里
   引用的 `secrets.TAYGEDO_TOKEN` 在 reusable workflow 中始终为空，
   Taygedo 取包只能退化为匿名访问。
+- `Scripts/Packages.sh` 的版本查询失败时会静默拿到空 tag，随后版本比较
+  直接跳过，表现为「编译全绿但版本没更新」。
 - `fluxdown-download` 复合 action 仍使用 `actions/cache@v4`（Node 20），
   会触发 Node.js 20 弃用告警。
 
 ### 变更
 
-- 新增可选的仓库 Actions Secret **`GH_API_TOKEN`**（拥有 `repo` 权限的 PAT），
-  用于包版本查询、Release 发布/清理等 GitHub API 调用，避免限流。
-  **token 值只存放于 GitHub 加密的 Actions Secrets，不进入任何提交/文件；
-  当前已主动删除该 secret，CI 通过下方 `||` 表达式自动回退到内置 token。**
-- `WRT-CORE.yml`：
-  - `on.workflow_call.secrets` 显式声明 `GH_API_TOKEN` 与 `TAYGEDO_TOKEN`
-    （`required: false`）；顶层 `env` 注入 `GH_API_TOKEN`。
-  - Release 发布、Clean Old Releases 的 `GH_TOKEN` 改为
-    `${{ secrets.GH_API_TOKEN || secrets.GITHUB_TOKEN }}`，未配置 PAT 时
-    自动回退，行为不变。
+- `WRT-CORE.yml`：`on.workflow_call.secrets` 显式声明 `TAYGEDO_TOKEN`
+  （`required: false`）。
 - 7 个调用方（`WRT-BUILD` 与 6 个 `*-AUTO`）统一加 `secrets: inherit`，
   把仓库级 secret 传入 reusable workflow。
-- `Auto-Clean.yml`：Releases 清理步骤同样改为 PAT 优先、内置 token 兜底；
-  工作流运行记录清理仍用内置 token（需要 `actions: write`）。
-- `Scripts/Packages.sh`：`UPDATE_VERSION` 的 API 请求与资产下载携带
-  `Authorization: Bearer`、启用 `--retry 3`/`--max-time`，失败时输出
-  `::error::` 并终止，不再静默跳过版本更新。
+- `Scripts/Packages.sh`：`UPDATE_VERSION` 的 API 请求启用 `-f`、`--retry 3`、
+  `--max-time`，失败时输出 `::error::` 并终止；资产下载失败不再静默写入
+  空 `PKG_HASH`。
 - `.github/actions/fluxdown-download/action.yml`：`actions/cache@v4` → @v5
   （Node 24），消除 Node 20 弃用告警。
 
 ### 验证
 
-- 全部工作流与复合 action 通过 YAML 解析。
-- 远端归档（main）与本地全部提交重新扫描，均无 `ghp_` 明文。
-- `gh secret list` 确认为空；未配置 PAT 时代码通过 `||` 回退到
-  `GITHUB_TOKEN`，工作流与脚本行为不变。
-- 未配置 PAT 时 `|| ` 表达式回退到 `GITHUB_TOKEN`，不影响现有 fork/PR 场景。
+- 全部工作流与复合 action 通过 YAML 解析；`Scripts/Packages.sh` 通过 `bash -n`。
+- 代码、提交历史与远端归档重新扫描，确认不含任何明文凭据。
+- GitHub 端工作流全部 `active`，reusable secrets 声明被正确解析。
 
 ## [2026-12-06] 编译频率调整：除自用配置外改为每周一自动编译
 
