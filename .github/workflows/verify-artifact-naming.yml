@@ -52,7 +52,8 @@ jobs:
             | sed -E 's/^KEEP\|/GLOB|/' \
             > /tmp/naming-now.tsv
 
-          if diff -u Scripts/ci/artifact-naming.baseline.tsv /tmp/naming-now.tsv; then
+          # 基线文件顶部含 # 注释头（SPDX 与说明），比对时过滤注释行，仅校验 3456 行断言。
+          if diff -u <(grep -v '^#' Scripts/ci/artifact-naming.baseline.tsv) /tmp/naming-now.tsv; then
             echo "产物命名与基线完全一致（$(wc -l < /tmp/naming-now.tsv) 行断言）"
           else
             echo "::error::产物命名发生漂移。若属预期变更，请同步更新 Scripts/ci/artifact-naming.baseline.tsv 并评估 luci-app-online-upgrade 的 firmware_pattern 兼容性（已刷老固件的设备依赖 [A-Za-z0-9-]+-[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}- 宽松正则命中新命名产物）。"
