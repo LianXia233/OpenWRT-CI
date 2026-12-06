@@ -124,16 +124,18 @@ CONFIG_PACKAGE_luci-i18n-honk-zh-cn=n
 # 与 openwrt/packages **都不存在 vmlinux-btf 这个包**，dae 的 BTF choice 若落到
 # 该分支，依赖一个不存在的包 → defconfig 阶段 dae 被静默丢弃，
 # 表现为「编译全绿、固件里没有 dae」。因此必须走内核 BTF。
-CONFIG_PACKAGE_luci-app-daeuniverse=y
-CONFIG_PACKAGE_luci-i18n-daeuniverse-zh-cn=y
-CONFIG_DAEU_WITH_DAE=y
+# ⏸ 2026-12-06 暂时取消 luci-app-daeuniverse 编译（实机已改用外置 honk/dae
+# 配置，等上游修复后再恢复）。恢复方式：把下面四项改回 =y。
+# CONFIG_PACKAGE_luci-app-daeuniverse is not set
+# CONFIG_PACKAGE_luci-i18n-daeuniverse-zh-cn is not set
+# CONFIG_DAEU_WITH_DAE is not set
 # 不导入上游的 honk 包（见上），故 DAEU_WITH_HONK 必须关掉：
 # luci-app-daeuniverse 的 LUCI_DEPENDS 是 +DAEU_WITH_HONK:honk，
 # 留着 y 会给一个未导入的包加依赖，apk 解析直接失败。
 # CONFIG_DAEU_WITH_HONK is not set
 
-# dae 主包（由 DAEU_WITH_DAE 条件依赖拉入，此处显式选中防依赖链变动时静默缺包）
-CONFIG_PACKAGE_dae=y
+# dae 主包随插件一起暂停编译；恢复插件时一并改回 =y
+# CONFIG_PACKAGE_dae is not set
 
 # ----- dae 的运行期依赖（按 dae/Makefile 的 DEPENDS 逐项显式选中）-----
 # 做法与 NetWiz / netmonitor 配置一致：依赖只靠 DEPENDS 隐式解析时，
