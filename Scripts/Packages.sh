@@ -526,15 +526,11 @@ UPDATE_VERSION() {
 	for PKG_FILE in $PKG_FILES; do
 		local PKG_REPO=$(grep -Po "PKG_SOURCE_URL:=https://.*github.com/\K[^/]+/[^/]+(?=.*)" $PKG_FILE)
 
-		# GitHub API 鉴权：优先使用仓库 secret GH_API_TOKEN，未配置时退回匿名
-		# （匿名仅 60 次/小时，共享 runner 出口 IP 下很容易被限流，表现为解析出
-		#  空 tag、随后版本号比较静默跳过）。失败直接终止并给出可诊断原因。
-		local AUTH=()
-		if [ -n "${GH_API_TOKEN:-}" ]; then
-			AUTH=(-H "Authorization: Bearer ${GH_API_TOKEN}")
-		fi
+		# GitHub API 读取：匿名仅 60 次/小时，共享 runner 出口 IP 下容易限流，
+		# 表现为解析出空 tag、随后版本号比较静默跳过。带上重试并把失败显式
+		# 抛出来，避免「编译全绿但版本没更新」。
 		local RELEASES_JSON
-		RELEASES_JSON=$(curl -fsSL --retry 3 --retry-all-errors --max-time 60 "${AUTH[@]}" \
+		RELEASES_JSON=$(curl -fsSL --retry 3 --retry-all-errors --max-time 60 \
 			"https://api.github.com/repos/$PKG_REPO/releases") || {
 			echo "::error::获取 $PKG_REPO 的 releases 失败（GitHub API 限流或网络错误）" >&2
 			return 1
@@ -553,7 +549,7 @@ UPDATE_VERSION() {
 		# 单独赋值再取第一列：local 会吞掉命令替换的退出码，配合 pipefail
 		# 时必须显式判断，否则下载失败会写进一个空哈希。
 		local NEW_HASH
-		NEW_HASH=$(curl -fsSL --retry 3 --retry-all-errors --max-time 300 "${AUTH[@]}" "$NEW_URL" \
+		NEW_HASH=$(curl -fsSL --retry 3 --retry-all-errors --max-time 300 "$NEW_URL" \
 			| sha256sum | cut -d ' ' -f 1) || {
 			echo "::error::下载 $NEW_URL 失败，无法计算 $PKG_NAME 的 PKG_HASH" >&2
 			return 1

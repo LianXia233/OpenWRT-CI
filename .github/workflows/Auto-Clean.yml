@@ -31,8 +31,7 @@ jobs:
       - name: 清理 Releases（可选保留每机型最新一个，仅手动触发）
         if: github.event_name == 'workflow_dispatch' && inputs.clean_releases
         env:
-          # PAT 优先：Releases 列表分页查询最容易撞匿名/GITHUB_TOKEN 配额
-          GH_TOKEN: ${{ secrets.GH_API_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
