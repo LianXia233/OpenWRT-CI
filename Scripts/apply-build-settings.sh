@@ -2,17 +2,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-#===== 显式配置文件：局域网 / 无线默认值（Config/Defaults.txt）=====
+#===== 显式配置文件：局域网 / 无线默认值（Config/DEFAULTS.txt）=====
 # 优先级：工作流显式传入的 WRT_* 环境变量 > 配置文件默认值 > 脚本内置兜底。
 # 配置文件缺失时不报错，直接回落内置兜底（本地手动构建同样可用）。
-SYSTEM_CFG="${GITHUB_WORKSPACE:-.}/Config/Defaults.txt"
+SYSTEM_CFG="${GITHUB_WORKSPACE:-.}/Config/DEFAULTS.txt"
 if [ -f "$SYSTEM_CFG" ]; then
 	# shellcheck source=/dev/null
 	source "$SYSTEM_CFG"
 fi
 
 # 设备 WiFi 世代选择：AP3000M 为 WiFi6（802.11ax），H5000M 为 WiFi7（802.11be）。
-# 无线默认值按世代区分（Config/Defaults.txt 中 *_WIFI7 后缀为 WiFi7 专属默认，
+# 无线默认值按世代区分（Config/DEFAULTS.txt 中 *_WIFI7 后缀为 WiFi7 专属默认，
 # 无后缀为 WiFi6 默认，保持历史兼容）；WRT_DEVICE 由工作流按配置名推导，
 # 本地手动构建时回退到 WRT_CONFIG 首段，未知设备一律按 WiFi6 处理。
 WRT_DEVICE="${WRT_DEVICE:-${WRT_CONFIG%%-*}}"
@@ -84,11 +84,11 @@ if [ -f "$WIFI_SH" ]; then
 	sed -i "s/BASE_SSID='.*'/BASE_SSID='$WRT_SSID'/g" "$WIFI_SH"
 	#修改WIFI密码
 	sed -i "s/BASE_WORD='.*'/BASE_WORD='$WRT_WORD'/g" "$WIFI_SH"
-	#修改加密方式（默认 WPA-PSK/WPA2-PSK Mixed Mode，可经 Config/Defaults.txt 覆盖）
+	#修改加密方式（默认 WPA-PSK/WPA2-PSK Mixed Mode，可经 Config/DEFAULTS.txt 覆盖）
 	sed -i "s/encryption='.*'/encryption='$WIFI_ENCRYPTION'/g" "$WIFI_SH"
-	#设置国家码（默认 CN，可经 Config/Defaults.txt 覆盖）
+	#设置国家码（默认 CN，可经 Config/DEFAULTS.txt 覆盖）
 	sed -i "s/country='.*'/country='$WIFI_COUNTRY'/g" "$WIFI_SH"
-	#修改2.4G默认频宽、5G默认频宽（默认 40/160MHz，可经 Config/Defaults.txt 覆盖）
+	#修改2.4G默认频宽、5G默认频宽（默认 40/160MHz，可经 Config/DEFAULTS.txt 覆盖）
 	sed -i "s/htmode='HT20'/htmode='$WIFI_2G_HTMODE'/g" "$WIFI_SH"
 	sed -i "s/htmode='VHT80'/htmode='$WIFI_5G_HTMODE'/g" "$WIFI_SH"
 elif [ -f "$WIFI_UC" ]; then
@@ -96,11 +96,11 @@ elif [ -f "$WIFI_UC" ]; then
 	sed -i "s/ssid='.*'/ssid='$WRT_SSID'/g" "$WIFI_UC"
 	#修改WIFI密码
 	sed -i "s/key='.*'/key='$WRT_WORD'/g" "$WIFI_UC"
-	#修改加密方式（默认 WPA-PSK/WPA2-PSK Mixed Mode，可经 Config/Defaults.txt 覆盖）
+	#修改加密方式（默认 WPA-PSK/WPA2-PSK Mixed Mode，可经 Config/DEFAULTS.txt 覆盖）
 	sed -i "s/encryption='.*'/encryption='$WIFI_ENCRYPTION'/g" "$WIFI_UC"
-	#设置国家码（默认 CN，可经 Config/Defaults.txt 覆盖）
+	#设置国家码（默认 CN，可经 Config/DEFAULTS.txt 覆盖）
 	sed -i "s/country='.*'/country='$WIFI_COUNTRY'/g" "$WIFI_UC"
-	#修改2.4G默认频宽、5G默认频宽（默认 40/160MHz，可经 Config/Defaults.txt 覆盖；
+	#修改2.4G默认频宽、5G默认频宽（默认 40/160MHz，可经 Config/DEFAULTS.txt 覆盖；
 	#WiFi7 设备上限放宽到 320MHz，硬件不支持时由驱动自动回落）
 	sed -i "s/width = 20;/width = $WIFI_2G_WIDTH;/g" "$WIFI_UC"
 	sed -i "s/width > 80)/width > $WIFI_5G_WIDTH)/g" "$WIFI_UC"
@@ -122,12 +122,12 @@ echo "CONFIG_LUCI_LANG_zh_Hans=y" >> ./.config
 echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y" >> ./.config
 
 # ===== 在线升级插件（全机型内置）=====
-# 包本体由 Scripts/Packages-OnlineUpgrade.sh 放进 package/luci-app-online-upgrade/，
+# 包本体由 Scripts/fetch-packages-online-upgrade.sh 放进 package/luci-app-online-upgrade/，
 # Rust 后端由 WRT-CORE「预编译 Rust 后端」交叉编译后落到包内 root/usr/bin/；
 # 这里负责在 .config 里选中它，并按当前机型的产物生成升级源预设
-# （files/etc/config/online-upgrade，规则见 Scripts/OnlineUpgradePreset.sh）。
+# （files/etc/config/online-upgrade，规则见 Scripts/apply-online-upgrade-preset.sh）。
 echo "CONFIG_PACKAGE_luci-app-online-upgrade=y" >> ./.config
-ONLINE_UPGRADE_PRESET="$(cd "$(dirname "$0")" && pwd)/OnlineUpgradePreset.sh"
+ONLINE_UPGRADE_PRESET="$(cd "$(dirname "$0")" && pwd)/apply-online-upgrade-preset.sh"
 if [ -x "$ONLINE_UPGRADE_PRESET" ]; then
 	"$ONLINE_UPGRADE_PRESET" || exit 1
 else
@@ -173,7 +173,7 @@ mkdir -p "$THEME_SEED_DIR"
 THEME_NAME="$(printf '%s' "${WRT_THEME:0:1}" | tr '[:lower:]' '[:upper:]')${WRT_THEME:1}"
 cat > "$THEME_SEED_DIR/40-luci-default-theme" <<EOF
 #!/bin/sh
-# 出厂默认主题：构建时由 Scripts/Settings.sh 依据 WRT_THEME 生成，勿手改
+# 出厂默认主题：构建时由 Scripts/apply-build-settings.sh 依据 WRT_THEME 生成，勿手改
 THEME='$WRT_THEME'
 THEME_NAME='$THEME_NAME'
 

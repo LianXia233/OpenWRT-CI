@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # =============================================================================
-# Build-Honk-Prebuilt.sh — honk-core 源码交叉编译（官方 Rust SDK，buildroot 外）
+# build-honk-prebuilt.sh — honk-core 源码交叉编译（官方 Rust SDK，buildroot 外）
 #
 # 用法（在 OpenWrt 源码树根目录、defconfig 之后执行）：
-#   bash Scripts/Build-Honk-Prebuilt.sh
+#   bash Scripts/build-honk-prebuilt.sh
 #
-# 与仓库内既有的 Rust 后端路径一致（Build-Rust-Prebuilt.sh / Build-Taygedo.sh /
+# 与仓库内既有的 Rust 后端路径一致（build-rust-prebuilt.sh / build-taygedo.sh /
 # AirPi 预编译）：runner 侧 rustup 官方工具链交叉编译，OpenWrt 的 Build/Compile
 # 只做打包。差别只在 honk 需要 Zig + bpf-linker 生成 eBPF 对象，再用 musl
 # 静态链接 honk-core。
@@ -111,11 +111,11 @@ ensure_apt_deps() {
 	pkg-config --exists libbpf 2>/dev/null || die "源码编译依赖缺失：libbpf"
 }
 
-[ -f "${PKG_DIR}/build_honk_core.sh" ] || die "未找到 ${PKG_DIR}/build_honk_core.sh：请先执行 Scripts/Packages-Honk.sh"
+[ -f "${PKG_DIR}/build_honk_core.sh" ] || die "未找到 ${PKG_DIR}/build_honk_core.sh：请先执行 Scripts/fetch-packages-honk.sh"
 [ -f "${PKG_DIR}/honk_toolchain.sh" ] || die "未找到 ${PKG_DIR}/honk_toolchain.sh：包骨架不完整"
 
 # ===========================================================================
-# 0) 目标架构 -> Rust musl triple（与 Build-Rust-Prebuilt.sh 同一口径）
+# 0) 目标架构 -> Rust musl triple（与 build-rust-prebuilt.sh 同一口径）
 # ===========================================================================
 ARCH_PKGS="$(sed -n 's/^CONFIG_TARGET_ARCH_PACKAGES="\(.*\)"$/\1/p' ./.config 2>/dev/null | head -n1)"
 case "$ARCH_PKGS" in
@@ -139,7 +139,7 @@ eval "$("${PKG_DIR}/honk_toolchain.sh" "${PKG_DIR}/Makefile")"
 [ -n "${BPF_LINKER_SHA256:-}" ] || die "honk_toolchain.sh 未解析出 BPF_LINKER_SHA256"
 say "pin：Zig ${ZIG_VERSION} / bpf-linker ${BPF_LINKER_VERSION} / honk ${HONK_SRC_VERSION:-unknown}"
 
-# 与 Build-Rust-Prebuilt.sh 一样，源码目录放 .rust-build 下，随缓存复用。
+# 与 build-rust-prebuilt.sh 一样，源码目录放 .rust-build 下，随缓存复用。
 # build_honk_core.sh 在传入 SRC_DIR 时不会自己 clone，必须先确保 checkout
 # 到钉死的 commit，否则 honk_toolchain.sh --src 会因缺 .github 元数据失败。
 ensure_honk_src() {
@@ -178,14 +178,14 @@ if [ "${HONK_FORCE:-0}" = "1" ]; then
 fi
 
 # ===========================================================================
-# 2) Rust 官方工具链（rustup；等价于 Build-Rust-Prebuilt.sh 的做法）
+# 2) Rust 官方工具链（rustup；等价于 build-rust-prebuilt.sh 的做法）
 # ===========================================================================
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 export PATH="$CARGO_HOME/bin:$TOOL_BIN:$ZIG_DIR:$PATH"
 if ! command -v cargo >/dev/null 2>&1; then
 	say "未检测到 cargo，安装 rustup（minimal profile）"
-	bash "$SCRIPT_DIR/Install-Rustup.sh" || die "rustup 安装失败"
+	bash "$SCRIPT_DIR/install-rustup.sh" || die "rustup 安装失败"
 	# shellcheck disable=SC1091
 	. "$CARGO_HOME/env"
 fi

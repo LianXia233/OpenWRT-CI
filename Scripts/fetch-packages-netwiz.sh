@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # NetWiz 变体专用：把 luci-app-netwiz 源码放进 package/
 #
-# 为什么不写进 Scripts/Packages.sh：那是全机型共用入口，改动它会影响
+# 为什么不写进 Scripts/fetch-packages.sh：那是全机型共用入口，改动它会影响
 # H5000M / AP3000M / X86 三套既有构建。NetWiz 变体才需要这个包，因此独立
 # 成脚本，由 WRT-CORE 中带 contains(env.WRT_CONFIG,'NETWIZ') 条件的步骤调用，
 # 现有机型构建路径完全不执行本脚本。
@@ -13,7 +13,7 @@
 # 整体搬到 package/luci-app-netwiz/，不能直接 clone 到 package/ 根下。
 #
 # 用法（在 OpenWrt 源码树的 package/ 目录下执行）：
-#   $GITHUB_WORKSPACE/Scripts/Packages-NetWiz.sh
+#   $GITHUB_WORKSPACE/Scripts/fetch-packages-netwiz.sh
 
 set -euo pipefail
 

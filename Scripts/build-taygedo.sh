@@ -3,9 +3,9 @@
 # luci-app-taygedo 的 Rust 后端：源码交叉编译。
 #
 # 用法（在 OpenWrt 源码树根目录）：
-#   $GITHUB_WORKSPACE/Scripts/Build-Taygedo.sh ./package/luci-app-taygedo
+#   $GITHUB_WORKSPACE/Scripts/build-taygedo.sh ./package/luci-app-taygedo
 #
-# 前置条件：包目录下已有 src/（由 Scripts/Packages-Taygedo.sh 放置），
+# 前置条件：包目录下已有 src/（由 Scripts/fetch-packages-taygedo.sh 放置），
 #           且 .config 已由 defconfig 生成（用于推导目标架构）。
 #
 # 环境变量（均可选）：
@@ -33,7 +33,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-PKG_DIR="${1:?用法: Build-Taygedo.sh <包目录，如 ./package/luci-app-taygedo>}"
+PKG_DIR="${1:?用法: build-taygedo.sh <包目录，如 ./package/luci-app-taygedo>}"
 # 转绝对路径：脚本中途会 cd 到工程目录，后续所有相对路径（镜像备份恢复、
 # 产物拷贝）都必须基于固定基准，否则会在错误的 cwd 下静默写错位置。
 PKG_DIR="$(cd "$PKG_DIR" 2>/dev/null && pwd)" || { echo "::error::[taygedo] 包目录不存在：$1" >&2; exit 1; }
@@ -50,7 +50,7 @@ say() { echo "==> [taygedo] $*"; }
 warn() { echo "::warning::[taygedo] $*"; }
 die() { echo "::error::[taygedo] $*" >&2; exit 1; }
 
-[ -f "${SRC_DIR}/Cargo.toml" ] || die "未找到 ${SRC_DIR}/Cargo.toml：请先执行 Scripts/Packages-Taygedo.sh"
+[ -f "${SRC_DIR}/Cargo.toml" ] || die "未找到 ${SRC_DIR}/Cargo.toml：请先执行 Scripts/fetch-packages-taygedo.sh"
 
 # ===========================================================================
 # 0) 目标架构 -> Rust musl triple
@@ -95,7 +95,7 @@ fi
 # ===========================================================================
 if ! command -v cargo >/dev/null 2>&1; then
 	say "未检测到 cargo，安装 rustup（minimal profile）"
-	bash "$SCRIPT_DIR/Install-Rustup.sh" || die "rustup 安装失败"
+	bash "$SCRIPT_DIR/install-rustup.sh" || die "rustup 安装失败"
 	# shellcheck disable=SC1091
 	. "$HOME/.cargo/env"
 fi

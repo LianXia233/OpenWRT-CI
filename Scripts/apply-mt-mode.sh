@@ -8,7 +8,7 @@
 #   3. 在配置生成前主动写入互斥包的 =n，防止 make defconfig 被间接依赖拉回
 #
 # 使用方式（在 OpenWrt 源码根目录执行，且机型配置 + GENERAL 已写入 .config 之后）：
-#   MT_MODE=MT5700M $GITHUB_WORKSPACE/Scripts/ApplyMTMode.sh
+#   MT_MODE=MT5700M $GITHUB_WORKSPACE/Scripts/apply-mt-mode.sh
 #
 # MT_MODE 含义：
 #   ""        —— 不安装任何 MT 插件（原有普通 CI 行为）
@@ -46,7 +46,7 @@ esac
 
 # 必须在 OpenWrt 源码根目录（存在 .config 或即将生成）
 if [ ! -f ./.config ] && [ ! -f ./Makefile ]; then
-	echo "::error::ApplyMTMode.sh 必须在 OpenWrt 源码根目录执行"
+	echo "::error::apply-mt-mode.sh 必须在 OpenWrt 源码根目录执行"
 	exit 1
 fi
 

@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 VIKINGYFY
+
+# 产物命名不变性守卫：任何改动命名推导逻辑的提交都会在这里被拦下。
+#
+# 为什么需要：产物文件名同时被三方消费 —— GitHub Release 资产名、
+# luci-app-online-upgrade 的 firmware_pattern 正则、docs/index.html 的产物解析。
+# 命名段一旦漂移（顺序、取值、大小写任一变化），已刷老固件的设备会失去自动
+# 升级能力，而编译与发布仍然全绿 —— 属于最难发现的一类回归。
+#
+# 校验内容：枚举 16 个配置 × 3 种 MT_MODE × 4 种 WRT_VARIANT = 192 组组合
+# （含已禁用的 MT5700M / NetWiz-MT5700M），对每组推导全部命名变量、15 个
+# 代表性编译输出文件的重命名结果、上传白名单 glob、校验文件命名与在线升级
+# 预设，与重构前快照逐字节比对。
+name: 产物命名守卫
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Scripts/ci/**'
+      - 'Scripts/apply-online-upgrade-preset.sh'
+      - 'Scripts/apply-build-settings.sh'
+      - '.github/workflows/WRT-CORE.yml'
+      - '.github/workflows/verify-artifact-naming.yml'
+  pull_request:
+    paths:
+      - 'Scripts/ci/**'
+      - 'Scripts/apply-online-upgrade-preset.sh'
+      - 'Scripts/apply-build-settings.sh'
+      - '.github/workflows/WRT-CORE.yml'
+      - '.github/workflows/verify-artifact-naming.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: 校验产物命名与基线一致
+    runs-on: ubuntu-26.04
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v7
+
+      - name: 比对产物命名基线
+        run: |
+          set -euo pipefail
+          # KEEP → GLOB：基线沿用重构前的行前缀名，脚本侧已改为语义更准确的
+          # KEEP（表示「净化后保留的白名单」），内容完全相同。
+          bash Scripts/ci/verify-artifact-naming.sh \
+            | sed -E 's/^KEEP\|/GLOB|/' \
+            > /tmp/naming-now.tsv
+
+          if diff -u Scripts/ci/artifact-naming.baseline.tsv /tmp/naming-now.tsv; then
+            echo "产物命名与基线完全一致（$(wc -l < /tmp/naming-now.tsv) 行断言）"
+          else
+            echo "::error::产物命名发生漂移。若属预期变更，请同步更新 Scripts/ci/artifact-naming.baseline.tsv 并评估 luci-app-online-upgrade 的 firmware_pattern 兼容性（已刷老固件的设备依赖 [A-Za-z0-9-]+-[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}- 宽松正则命中新命名产物）。"
+            exit 1
+          fi
+
+      - name: 脚本语法与 shellcheck
+        run: |
+          set -euo pipefail
+          for f in Scripts/ci/*.sh Scripts/ci/lib/*.sh Scripts/*.sh; do
+            bash -n "$f"
+          done
+          echo "全部脚本语法通过"
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -S error Scripts/ci/*.sh Scripts/ci/lib/*.sh
+          else
+            sudo apt-get -yqq update && sudo apt-get -yqq install shellcheck
+            shellcheck -S error Scripts/ci/*.sh Scripts/ci/lib/*.sh
+          fi
+          echo "shellcheck 无 error"
+
+      - name: 行尾必须为 LF
+        run: |
+          set -euo pipefail
+          # CRLF 会导致 BusyBox ash / procd 启动失败；.gitattributes 已强制 eol=lf，
+          # 这里做一道运行时兜底，防止有人用编辑器绕过。
+          # 直接按字节找 \r\n：file --mime-encoding 报的是字符编码，不区分行尾。
+          if git ls-files -z '*.sh' '*.py' '*.yml' '*.yaml' '*.txt' '*.patch' '*.uc' \
+             | xargs -0 -r grep -lU $'\r$' 2>/dev/null | grep . ; then
+            echo "::error::上述文件存在 CRLF 行尾，请执行 git add --renormalize . 后重试"
+            exit 1
+          fi
+          echo "全部脚本 / 配置为 LF"

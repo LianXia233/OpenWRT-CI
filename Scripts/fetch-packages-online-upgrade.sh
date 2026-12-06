@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # 全机型通用：把 luci-app-online-upgrade 源码放进 package/
 #
-# 为什么放在这里而不是 Scripts/Packages.sh：Packages.sh 是「每个机型都会执行」
+# 为什么放在这里而不是 Scripts/fetch-packages.sh：fetch-packages.sh 是「每个机型都会执行」
 # 的公共入口，但它只在 clone 阶段工作；本包还需要在 defconfig 之后交叉编译
 # Rust 后端（见 WRT-CORE「预编译 Rust 后端」第 ④ 段）。为了两个阶段职责清晰，
 # 导入与预编译各自独立成脚本，WRT-CORE 中按顺序调用。
@@ -13,7 +13,7 @@
 # （feeds 要求 <feed>/<包名>/Makefile），硬套 src-git 会扫不到包。
 #
 # 用法（在 OpenWrt 源码树的 package/ 目录下执行）：
-#   $GITHUB_WORKSPACE/Scripts/Packages-OnlineUpgrade.sh
+#   $GITHUB_WORKSPACE/Scripts/fetch-packages-online-upgrade.sh
 #
 # 环境变量（可选）：
 #   ONLINE_UPGRADE_BRANCH   上游分支，默认 main
@@ -68,7 +68,7 @@ if [ "${#PKG_TEXT_FILES[@]}" -gt 0 ]; then
 	sed -i 's/\r$//' "${PKG_TEXT_FILES[@]}"
 fi
 
-# 复核：按字节比较转换前后长度，确认不再有 CR（与 Packages-NetWiz.sh 同思路，
+# 复核：按字节比较转换前后长度，确认不再有 CR（与 fetch-packages-netwiz.sh 同思路，
 # 不用 grep -qU $'\r'：该写法在 Git Bash / MSYS 下对 CR 的判定不可靠）
 CR_LEFT=()
 for F in "${PKG_TEXT_FILES[@]}"; do

@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # =============================================================================
-# Packages-Daeuniverse.sh — 把 QiuSimons/luci-app-daeuniverse 的包骨架放进 package/
+# fetch-packages-daeuniverse.sh — 把 QiuSimons/luci-app-daeuniverse 的包骨架放进 package/
 #
-# 与仓库既有取包脚本（Packages-Honk.sh / Packages-OnlineUpgrade.sh）同一套边界：
+# 与仓库既有取包脚本（fetch-packages-honk.sh / fetch-packages-online-upgrade.sh）同一套边界：
 #   - 本脚本只负责「取包 + 清理冲突 + 补齐可执行位」，不安装任何工具链；
-#   - dae-core（Go + eBPF）由 Scripts/Build-Dae-Prebuilt.sh 在 runner 侧
+#   - dae-core（Go + eBPF）由 Scripts/build-dae-prebuilt.sh 在 runner 侧
 #     预编译，产物落到 package/dae/files/dae.bin + .stamp；
 #   - OpenWrt 的 Build/Compile 只做打包：包内 dae.bin 与 .stamp 存在且
 #     target 匹配时，build_dae_core.sh --if-needed 直接跳过，不会在
@@ -16,7 +16,7 @@
 # 环境 PATH 被收敛、且 build_dir 每轮清空，等于每次冷编一遍并放大网络失败面。
 #
 # 用法（工作目录必须是 OpenWrt 源码树的 package/）：
-#   $GITHUB_WORKSPACE/Scripts/Packages-Daeuniverse.sh
+#   $GITHUB_WORKSPACE/Scripts/fetch-packages-daeuniverse.sh
 #
 # 环境变量（均可选）：
 #   DAEUNIVERSE_REPO   默认 https://github.com/QiuSimons/luci-app-daeuniverse
@@ -92,8 +92,8 @@ done
 # 2) 落地包骨架
 # ===========================================================================
 # 只取 dae 与 luci-app-daeuniverse 两个包，**不取上游的 honk/**：
-# 本仓库已有独立的 honk 链（Scripts/Packages-Honk.sh 从 QiuSimons/luci-app-honk
-# 取包 + Build-Honk-Prebuilt.sh 源码编译），两个源都叫 honk，同时导入必然
+# 本仓库已有独立的 honk 链（Scripts/fetch-packages-honk.sh 从 QiuSimons/luci-app-honk
+# 取包 + build-honk-prebuilt.sh 源码编译），两个源都叫 honk，同时导入必然
 # 撞名。且自用配置已显式关闭 honk（CONFIG_PACKAGE_honk=n），daeuniverse 的
 # luci 壳通过 DAEU_WITH_HONK 条件依赖 honk，不导入即不会拉入。
 rm -rf "$PWD/dae" "$PWD/luci-app-daeuniverse"
@@ -156,8 +156,8 @@ say "行尾复核通过：${#TXT_FILES[@]} 个文本文件均为 LF"
 [ -f "$PWD/dae/build_dae_core.sh" ] || die "dae/build_dae_core.sh 不存在"
 [ -x "$PWD/dae/build_dae_core.sh" ] || die "dae/build_dae_core.sh 不可执行"
 [ -f "$PWD/luci-app-daeuniverse/Makefile" ] || die "luci-app-daeuniverse/Makefile 不存在"
-[ -e "$PWD/dae/files/dae.bin" ] && die "dae/files/dae.bin 不应存在：必须由 Build-Dae-Prebuilt.sh 生成"
-[ -e "$PWD/dae/files/dae.bin.stamp" ] && die "dae.bin.stamp 不应存在：必须由 Build-Dae-Prebuilt.sh 生成"
+[ -e "$PWD/dae/files/dae.bin" ] && die "dae/files/dae.bin 不应存在：必须由 build-dae-prebuilt.sh 生成"
+[ -e "$PWD/dae/files/dae.bin.stamp" ] && die "dae.bin.stamp 不应存在：必须由 build-dae-prebuilt.sh 生成"
 
 # dae 的 Makefile 走 include $(INCLUDE_DIR)/package.mk（不依赖 luci.mk），
 # luci-app-daeuniverse 走 feeds/luci/luci.mk —— 后者必须晚于 feeds install，
@@ -176,4 +176,4 @@ fi
 
 say "dae 目录：$(cd "$PWD/dae" && ls | tr '\n' ' ')"
 say "luci-app-daeuniverse 目录：$(cd "$PWD/luci-app-daeuniverse" && ls | tr '\n' ' ')"
-say "已导入包骨架；dae-core 交由 Scripts/Build-Dae-Prebuilt.sh 在 runner 侧预编译"
+say "已导入包骨架；dae-core 交由 Scripts/build-dae-prebuilt.sh 在 runner 侧预编译"

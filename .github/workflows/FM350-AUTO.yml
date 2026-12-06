@@ -40,7 +40,7 @@ on:
 permissions: write-all
 
 jobs:
-  config:
+  build:
     name: ${{ matrix.CONFIG }}（FM350 变体）
     strategy:
       fail-fast: false

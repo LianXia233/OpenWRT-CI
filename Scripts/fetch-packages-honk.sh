@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # =============================================================================
-# Packages-Honk.sh — 把 QiuSimons/luci-app-honk 的包骨架放进 package/
+# fetch-packages-honk.sh — 把 QiuSimons/luci-app-honk 的包骨架放进 package/
 #
 # 与仓库其他 Rust 后端的边界保持一致：
 #   - 本脚本只负责「取包 + 清理上游预编译 core」，不安装 Rust/Zig 工具链；
-#   - honk-core 由 Scripts/Build-Honk-Prebuilt.sh 在 runner 侧用 rustup
+#   - honk-core 由 Scripts/build-honk-prebuilt.sh 在 runner 侧用 rustup
 #     官方 Rust SDK + Zig + bpf-linker 源码交叉编译（buildroot 外）；
 #   - OpenWrt 的 Build/Compile 只做打包：包内 files/honk-core.bin 与
 #     .stamp 存在且 target 匹配时，build_honk_core.sh --if-needed 直接跳过，
@@ -16,7 +16,7 @@
 # 直接拒绝 aarch64_generic。源码编译后 honk apk 的 PKGARCH 跟随 target。
 #
 # 用法（工作目录必须是 OpenWrt 源码树的 package/）：
-#   $GITHUB_WORKSPACE/Scripts/Packages-Honk.sh
+#   $GITHUB_WORKSPACE/Scripts/fetch-packages-honk.sh
 #
 # 环境变量（均可选）：
 #   HONK_REPO   默认 https://github.com/QiuSimons/luci-app-honk
@@ -65,13 +65,13 @@ chmod +x "$PWD/honk/build_honk_core.sh" "$PWD/honk/honk_toolchain.sh" 2>/dev/nul
 [ -x "$PWD/honk/build_honk_core.sh" ] || die "honk/build_honk_core.sh 不可执行"
 [ -f "$PWD/honk/honk_toolchain.sh" ] || die "honk/honk_toolchain.sh 不存在"
 if [ -e "$PWD/honk/files/honk-core.bin" ]; then
-	die "honk/files/honk-core.bin 不应存在：必须由 Build-Honk-Prebuilt.sh 源码编译"
+	die "honk/files/honk-core.bin 不应存在：必须由 build-honk-prebuilt.sh 源码编译"
 fi
 if [ -e "$PWD/honk/files/honk-core.bin.stamp" ]; then
-	die "honk-core.bin.stamp 不应存在：必须由 Build-Honk-Prebuilt.sh 重新生成"
+	die "honk-core.bin.stamp 不应存在：必须由 build-honk-prebuilt.sh 重新生成"
 fi
 
 say "honk 目录：$(cd "$PWD/honk" && ls | tr '\n' ' ')"
 say "luci-app-honk 目录：$(cd "$PWD/luci-app-honk" && ls | tr '\n' ' ')"
-say "已导入包骨架；honk-core 交由 Scripts/Build-Honk-Prebuilt.sh 在 runner 侧源码编译"
+say "已导入包骨架；honk-core 交由 Scripts/build-honk-prebuilt.sh 在 runner 侧源码编译"
 say "Rust 侧使用 rustup 官方 Rust SDK，不触发 OpenWrt 的 rust/host SDK"

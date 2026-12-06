@@ -33,7 +33,7 @@ on:
           - X86-NETWIZ-FM350
           # H5000M 自用：母配置 + luci-app-netmonitor + luci-app-taygedo
           # 注意：选此项时，下方 MT Mode 必须同步选为 MT5700（本配置固定
-          # MT5700 方案，MT 层由 ApplyMTMode 叠加），否则校验步骤会拦截
+          # MT5700 方案，MT 层由 apply-mt-mode.sh 叠加），否则校验步骤会拦截
           - H5000M-WIFI-YES-NETMONITOR
       SOURCE:
         description: '源码仓库'

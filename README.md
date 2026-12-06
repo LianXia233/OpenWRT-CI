@@ -72,11 +72,11 @@
 > `✅` 固件默认内置　`🟡` 由编译参数动态决定　`—` 不包含
 
 > **关于 `taygedo`**：该包自 2026-11 起改为**配置驱动**——任何 `Config/*.txt`
-> 只要写一行 `CONFIG_PACKAGE_luci-app-taygedo=y`，`Scripts/Packages-Taygedo.sh`
+> 只要写一行 `CONFIG_PACKAGE_luci-app-taygedo=y`，`Scripts/fetch-packages-taygedo.sh`
 > 就会在 `defconfig` 之前把包与 Rust 源码放进 `package/luci-app-taygedo/`，
 > 无需改动工作流，也不再与 `H5000M-WIFI-YES-NETMONITOR` 变体绑定。
 >
-> 二进制**从源码交叉编译**：`defconfig` 之后由 `Scripts/Build-Taygedo.sh`
+> 二进制**从源码交叉编译**：`defconfig` 之后由 `Scripts/build-taygedo.sh`
 > 用宿主机 rustup + OpenWrt `staging_dir` 里的 `<arch>-openwrt-linux-musl-gcc`
 > 编出 `--no-default-features --features openwrt` 形态的静态 musl 可执行文件，
 > 落到 `package/luci-app-taygedo/local/taygedo-rs`，包 Makefile 见到即跳过
@@ -85,13 +85,13 @@
 > 预编译资产。
 
 > **关于 `honk`**：eBPF 透明代理（dae 兼容）同样改为**配置驱动**——`Config/*.txt`
-> 写一行 `CONFIG_PACKAGE_luci-app-honk=y`，`Scripts/Packages-Honk.sh` 就会在
+> 写一行 `CONFIG_PACKAGE_luci-app-honk=y`，`Scripts/fetch-packages-honk.sh` 就会在
 > `defconfig` 之前把 `honk` / `luci-app-honk` 两个包放进 `package/`。
 > 注：自 2026-11-18 起 `H5000M-WIFI-YES-NETMONITOR` 把整条 honk 链显式置 `=n`
 > （脚本与 workflow 分支保留但休眠），改用下方的 `daeuniverse`（dae 核心）；
 > 恢复时把配置里的 `=n` 改回 `=y` 即可，参数见 commit `1a2e541`。
 > `honk-core` 是 Rust + eBPF 程序，**从源码编译**，但走仓库内其他 Rust 后端
-> 的同一链路：`defconfig` 之后由 `Scripts/Build-Honk-Prebuilt.sh` 在 runner
+> 的同一链路：`defconfig` 之后由 `Scripts/build-honk-prebuilt.sh` 在 runner
 > 侧用 rustup 官方 Rust SDK + Zig + bpf-linker 交叉编译，产物回填
 > `package/honk/files/honk-core.bin`；buildroot 的 `Build/Compile` 只消费带
 > `.stamp` 的产物，不在 build_dir 冷编 cargo，也不触发 OpenWrt `rust/host`。
@@ -101,7 +101,7 @@
 > target，实机可正常安装。构建时间预计增加 15~30 分钟。
 >
 > Rust 侧与 `luci-app-fm350` / `luci-app-mt5700` / `luci-app-taygedo` / AirPi
-> 一致，使用 rustup 官方 SDK；`Build-Honk-Prebuilt.sh` 自己安装 Zig /
+> 一致，使用 rustup 官方 SDK；`build-honk-prebuilt.sh` 自己安装 Zig /
 > bpf-linker / clang 依赖，不添加 `PKG_BUILD_DEPENDS:=rust/host`。
 >
 > ⚠️ **内核 BTF 是硬前提**：`honk-core` 是 BPF CO-RE 程序，启动时要读
@@ -112,12 +112,12 @@
 > `WRT-CORE.yml` 在编译前会校验这三个符号、`CONFIG_HONK_USE_KERNEL_BTF=y`、
 > `build_honk_core.sh` 入口是否存在、以及**不能有预编译 `honk-core.bin`**；
 > 正式构建的「预编译全部 Rust 后端」第 ⑤ 段会执行
-> `Scripts/Build-Honk-Prebuilt.sh`，由它准备并校验 rustup / Zig / bpf-linker /
+> `Scripts/build-honk-prebuilt.sh`，由它准备并校验 rustup / Zig / bpf-linker /
 > clang 等源码编译依赖，缺失或编译失败即红。
 
 > **关于 `daeuniverse`**：eBPF 透明代理（dae 核心）同样是**配置驱动**——
 > `Config/*.txt` 写一行 `CONFIG_PACKAGE_luci-app-daeuniverse=y`，
-> `Scripts/Packages-Daeuniverse.sh` 就会在 `defconfig` 之前把 `dae` 与
+> `Scripts/fetch-packages-daeuniverse.sh` 就会在 `defconfig` 之前把 `dae` 与
 > `luci-app-daeuniverse` 两个包放进 `package/`（上游
 > [`QiuSimons/luci-app-daeuniverse`](https://github.com/QiuSimons/luci-app-daeuniverse)
 > 的 `master` 分支；仓库内另有 `honk/` 目录，**刻意不导入**，避免与上面那条
@@ -126,13 +126,13 @@
 > `dae` 是 **Go + eBPF** 实现（`olicesx/dae` 的 kdae 分支），上游 `Build/Compile`
 > 会现场 clone 源码 + `go generate` 产 BPF 对象。在 buildroot 内跑这条路风险很高
 > （PATH 被收敛、`build_dir` 每轮清空），因此本仓库与 `honk` 同一思路改为
-> **runner 侧预编译**：`Scripts/Build-Dae-Prebuilt.sh` 按 `.config` 里的
+> **runner 侧预编译**：`Scripts/build-dae-prebuilt.sh` 按 `.config` 里的
 > `CONFIG_TARGET_ARCH_PACKAGES` 判定架构，装好 clang / llvm / file，clone 钉死
 > `DAE_SRC_VERSION` 的源码并递归拉子模块（`dae_bpf_headers`），调上游
 > `build_dae_core.sh --if-needed` 产出 `package/dae/files/dae.bin` 与 `dae.bin.stamp`；
 > 随后 `Build/Compile` 的 `--if-needed` 见到 stamp 内容等于 `<arch>-linux` 即直接跳过。
 > 该产物连同源码树一起进独立的 Actions 缓存（key 含 `dae/Makefile` +
-> `build_dae_core.sh` + `Build-Dae-Prebuilt.sh` 的 sha1），避免每次冷编。
+> `build_dae_core.sh` + `build-dae-prebuilt.sh` 的 sha1），避免每次冷编。
 >
 > ⚠️ **三个必须显式处理的坑**（少任一项都会「编译全绿但固件里没有 dae」）：
 >
@@ -162,7 +162,7 @@
 > 已清除、15 个 `CONFIG_*` 符号为 `y`、`CONFIG_KERNEL_DEBUG_INFO_REDUCED=y` 与
 > `CONFIG_DAE_USE_VMLINUX_BTF=y` 均**不成立**、`CONFIG_DAEU_WITH_HONK=y` 不成立；
 > 随后「预编译 dae 后端（Go + eBPF）」步骤（`timeout-minutes: 45`）执行
-> `Scripts/Build-Dae-Prebuilt.sh`，产物与 stamp 缺失即红。
+> `Scripts/build-dae-prebuilt.sh`，产物与 stamp 缺失即红。
 > 另注：`KERNEL_KPROBE_EVENTS`（`bool` + `default y if KERNEL_KPROBES`）与
 > `KERNEL_DEBUG_INFO_BTF_MODULES`（`def_bool y`）在 Kconfig 里**没有 prompt**，
 > 由上面选中项自动推导，刻意不写进 `.config`（手写会被 kconfig 忽略甚至告警）。
@@ -173,13 +173,13 @@
 
 **接入方式**
 
-- 上游仓库是「包即仓库根」形态（`Makefile` / `root/` / `rust/` 都在根目录），不是 feeds 布局，因此不挂 `src-git` feed；由 [`Scripts/Packages-OnlineUpgrade.sh`](Scripts/Packages-OnlineUpgrade.sh) 在 `defconfig` 之前 clone 进 `package/luci-app-online-upgrade/`。
+- 上游仓库是「包即仓库根」形态（`Makefile` / `root/` / `rust/` 都在根目录），不是 feeds 布局，因此不挂 `src-git` feed；由 [`Scripts/fetch-packages-online-upgrade.sh`](Scripts/fetch-packages-online-upgrade.sh) 在 `defconfig` 之前 clone 进 `package/luci-app-online-upgrade/`。
 - 上游 `Build/Prepare` 与 `Build/Compile` 均为空，安装段直接取 `./root/usr/bin/online-upgrade`，即二进制必须外部预置。本仓库在 [`WRT-CORE.yml`](.github/workflows/WRT-CORE.yml)「预编译 Rust 后端」第 ④ 段用官方 Rust SDK + OpenWrt musl 交叉链接器编译，产物落到包内该路径（`RUST_NO_INJECT=1`，不改上游 Makefile）。
-- [`Scripts/Settings.sh`](Scripts/Settings.sh) 对**全部** `Config/*.txt` 统一打开 `CONFIG_PACKAGE_luci-app-online-upgrade=y`，新增机型无需再逐份改配置。运行期依赖 `rpcd-mod-ucode`、`ucode-mod-fs`、`ucode-mod-uci` 由包 `DEPENDS` 自动拉取。
+- [`Scripts/apply-build-settings.sh`](Scripts/apply-build-settings.sh) 对**全部** `Config/*.txt` 统一打开 `CONFIG_PACKAGE_luci-app-online-upgrade=y`，新增机型无需再逐份改配置。运行期依赖 `rpcd-mod-ucode`、`ucode-mod-fs`、`ucode-mod-uci` 由包 `DEPENDS` 自动拉取。
 
 **各机型预设配置**
 
-预设由 [`Scripts/OnlineUpgradePreset.sh`](Scripts/OnlineUpgradePreset.sh) 在构建期按 `WRT_DEVICE` / `WRT_FLAVOR` / `WRT_ARCH` / `WRT_TAG_GROUP` 生成，落在 `files/etc/config/online-upgrade`（`$(TOPDIR)/files` 会被并入 rootfs），覆盖包自带同名 conffile，首次开机即指向本机型自己的产物：
+预设由 [`Scripts/apply-online-upgrade-preset.sh`](Scripts/apply-online-upgrade-preset.sh) 在构建期按 `WRT_DEVICE` / `WRT_FLAVOR` / `WRT_ARCH` / `WRT_TAG_GROUP` 生成，落在 `files/etc/config/online-upgrade`（`$(TOPDIR)/files` 会被并入 rootfs），覆盖包自带同名 conffile，首次开机即指向本机型自己的产物：
 
 | 机型 | `firmware_pattern`（正则） | 匹配的实际资产 |
 | :--- | :--- | :--- |
@@ -195,7 +195,7 @@
 - 模组插件段全 ASCII：自用变体文件名用 `SelfUse`（`Release` 标题与 `Tag` 仍是中文「自用」）。此前用中文导致 GitHub 资产名被字节化成 `H5000M-.-sysupgrade.bin`，既不可读也无法稳定匹配，现已修复。
 - **X86 引导方式需人工确认**：预设按 UEFI 取 `efi.img.gz`。BIOS/Legacy 引导的机器必须把 `firmware_pattern` 里的 `efi` 改成 `combined` —— 两者分区表不同，混用会导致升级后无法引导。
 - 尚未发布过的归组（例如当前没有 `BASE-*` Release）不会报错，只是检查更新时返回「无新版本」，等对应构建出包后自动生效。
-- **v2 二进制路径三方对齐（构建期断言）**：上游 `root/etc/uci-defaults/90-online-upgrade-auto` 曾判定 v1 的 `/usr/bin/online-upgrade.sh`，已于上游 `98a966a` 修复为 `[ -x /usr/bin/online-upgrade ]`。[`Scripts/Packages-OnlineUpgrade.sh`](Scripts/Packages-OnlineUpgrade.sh) 现在**按内容判定、幂等**：只在检测到 v1 路径时才改写，上游已修复则一行不动；随后断言文件内没有 `online-upgrade.sh`、守卫判定的就是 `/usr/bin/online-upgrade` —— 与 `Makefile` 安装项、WRT-CORE 预编译落点三者一致，任一处漂移即构建失败。
+- **v2 二进制路径三方对齐（构建期断言）**：上游 `root/etc/uci-defaults/90-online-upgrade-auto` 曾判定 v1 的 `/usr/bin/online-upgrade.sh`，已于上游 `98a966a` 修复为 `[ -x /usr/bin/online-upgrade ]`。[`Scripts/fetch-packages-online-upgrade.sh`](Scripts/fetch-packages-online-upgrade.sh) 现在**按内容判定、幂等**：只在检测到 v1 路径时才改写，上游已修复则一行不动；随后断言文件内没有 `online-upgrade.sh`、守卫判定的就是 `/usr/bin/online-upgrade` —— 与 `Makefile` 安装项、WRT-CORE 预编译落点三者一致，任一处漂移即构建失败。
 
 **预设的配置项（键名取自上游代码，非推测）**
 
@@ -232,7 +232,7 @@
 
 ## ⚙️ 固件默认出厂参数
 
-固件首次刷入后的基础网络通信参数如下。所有默认值统一由 [`Config/Defaults.txt`](Config/Defaults.txt) 声明管理：
+固件首次刷入后的基础网络通信参数如下。所有默认值统一由 [`Config/DEFAULTS.txt`](Config/DEFAULTS.txt) 声明管理：
 
 | 参数项 | 出厂默认值 | 说明 |
 | :--- | :--- | :--- |
@@ -286,6 +286,21 @@
 | **`H5000M-NETMONITOR-AUTO.yml`** | 每日定时 05:00 (CST) / 手动 | 作者个人自用配置自动定时编译 |
 | **`Auto-Clean.yml`** | 每日定时 05:00 (CST) / 手动 | 定时仅轮换 30 天以前的 Actions 日志；手动触发可清理 Releases（可选每个归组保留最新一个） |
 | **`Cache-Clean.yml`** | 仅手动 `workflow_dispatch` | 回收 Actions 编译缓存；不再每周定时全量清空（会让本周第一次编译冷启动） |
+| **`verify-artifact-naming.yml`** | 推送 / PR 触及命名相关文件时 / 手动 | 产物命名不变性守卫：比对 `Scripts/ci/artifact-naming.baseline.tsv` 基线，并做 shellcheck 与 LF 行尾检查 |
+
+> **命名守卫**：`Scripts/ci/lib/naming.sh` 是产物文件名、Release Tag、在线升级预设的
+> **唯一推导处**。改动它或打包 / 发布 / 预设脚本时，`verify-artifact-naming.yml` 会枚举
+> 16 个配置 × 3 种 MT 模式 × 4 种归组 = 192 组组合（3456 行断言）并与基线逐字节比对，
+> 出现漂移即失败。这条防线针对的是「编译全绿但已刷机设备失去自动升级能力」这类
+> 静默回归 —— 产物名同时被 Release 资产名、`firmware_pattern` 正则与落地页解析三方
+> 消费，改任一段顺序或取值都会让老固件匹配不到新产物。
+>
+> 本地复现同一校验：
+> ```bash
+> bash Scripts/ci/verify-artifact-naming.sh \
+>   | sed -E 's/^KEEP\|/GLOB|/' \
+>   | diff - Scripts/ci/artifact-naming.baseline.tsv   # 期望无输出
+> ```
 
 > **CI 下载策略**：构建期的文件下载统一走 `.github/actions/fluxdown-download`（FluxDown CLI：
 > Range 探测分段、不支持时降为单连接、失败自动重试并校验尺寸/摘要）；`curl` 仅用于探测
@@ -335,7 +350,7 @@
 
 示例：`H5000M-MT5700-aarch64-26.11.09-sysupgrade.bin`、`AP3000M-NetWiz-FM350-aarch64-26.11.09-factory.bin`、`X86-NetWiz-MT5700-x86-64-26.11.09-efi.img.gz`、`H5000M-SelfUse-aarch64-26.11.09-sysupgrade.bin`。
 
-`luci-app-online-upgrade` 的 `firmware_pattern` 与 `docs/index.html` 的产物解析均按此规范实现，详见 [`Scripts/OnlineUpgradePreset.sh`](Scripts/OnlineUpgradePreset.sh) 与 [`docs/index.html`](docs/index.html)。
+`luci-app-online-upgrade` 的 `firmware_pattern` 与 `docs/index.html` 的产物解析均按此规范实现，详见 [`Scripts/apply-online-upgrade-preset.sh`](Scripts/apply-online-upgrade-preset.sh) 与 [`docs/index.html`](docs/index.html)。
 
 ---
 
@@ -344,30 +359,50 @@
 ```text
 OpenWRT-CI/
 ├── .github/workflows/        # GitHub Actions CI/CD 流水线编排
-│   ├── WRT-CORE.yml          # 底层通用编译引擎
+│   ├── WRT-CORE.yml          # 底层通用编译引擎（只做编排，逻辑在 Scripts/ci/）
 │   ├── WRT-BUILD.yml         # 手动触发定制编译入口
 │   ├── *-MT-AUTO.yml         # MT 方案定时构建发版
 │   ├── FM350-AUTO.yml        # FM350 变体定时构建
 │   ├── NetWiz-AUTO.yml       # NetWiz 家族定时构建
+│   ├── H5000M-NETMONITOR-AUTO.yml  # 自用配置每日构建
+│   ├── verify-artifact-naming.yml  # 产物命名不变性守卫（基线比对）
 │   ├── Auto-Clean.yml        # 日志轮换与手动 Release 清理
 │   └── Cache-Clean.yml       # Actions 缓存回收
 ├── .github/actions/fluxdown-download/action.yml  # FluxDown 大文件下载 composite action
 ├── Config/                   # 模块化 Kconfig 配置文件片段
-│   ├── Defaults.txt          # 出厂网络/无线默认值集中定义
+│   ├── DEFAULTS.txt          # 出厂网络/无线默认值集中定义
 │   ├── GENERAL.txt           # 通用内核优化参数与基础插件
 │   ├── MT5700.txt / MT5700M.txt       # 模组管理方案 A/B 独立包定义
 │   ├── H5000M-WIFI-YES.txt / AP3000M.txt / X86.txt # 硬件机型基础母配置
 │   ├── *-FM350.txt           # 各机型 FM350 变体配置
 │   └── *-NETWIZ-*.txt        # NetWiz 组合变体配置
 ├── AP3000M-EEPROM/           # AP3000M 射频恢复与校准脚本套件
-├── Scripts/                  # 编译生命周期钩子脚本
-│   ├── Packages.sh           # 第三方源码 Feed 拉取与版本锁定
-│   ├── ApplyMTMode.sh        # MT 模组方案注入与配置组装
-│   ├── VerifyMTMode.sh       # 编译前驱动冲突语义安全拦截
-│   ├── Handles.sh            # 静态补丁应用与组件冲突修复
-│   ├── Packages-Daeuniverse.sh   # 配置驱动导入 dae + luci-app-daeuniverse（清 feed 同名包）
-│   ├── Build-Dae-Prebuilt.sh     # runner 侧预编译 dae 后端（Go + eBPF），回填 dae.bin + stamp
-│   └── Settings.sh           # 出厂默认 IP / Wi-Fi 编译期注入
+├── Scripts/                  # 编译生命周期钩子脚本（统一 kebab-case「动词-对象」）
+│   ├── fetch-packages*.sh          # 第三方源码 Feed 拉取与版本锁定（按插件分文件）
+│   ├── apply-mt-mode.sh            # MT 模组方案注入与配置组装
+│   ├── verify-mt-mode.sh           # 编译前驱动冲突语义安全拦截
+│   ├── apply-build-settings.sh     # 出厂默认 IP / Wi-Fi / 主题编译期注入
+│   ├── apply-online-upgrade-preset.sh  # 按机型生成在线升级预设与固件版本标记
+│   ├── prepare-package-extras.sh   # 静态补丁应用与组件冲突修复
+│   ├── build-*-prebuilt.sh         # runner 侧预编译 Rust / Go 后端
+│   ├── install-rustup.sh           # 官方 Rust SDK 安装
+│   ├── rebase-patches.py           # 客制补丁上下文自动重定基
+│   ├── inject-airpi-prebuilt.py    # AirPi 预编译标记注入
+│   └── ci/                         # WRT-CORE.yml 抽出的编排逻辑
+│       ├── lib/naming.sh           # 产物命名真源（文件名 / Tag / 升级预设唯一推导处）
+│       ├── init-build-vars.sh      # 派生变量唯一导出点
+│       ├── preflight-disk.sh       # 磁盘预检与释放
+│       ├── setup-apt-mirror.sh     # apt 镜像测速择优
+│       ├── setup-build-env.sh      # 上游编译环境初始化（含失败换源重试）
+│       ├── verify-package-selected.sh  # 插件就位 + .config 选中校验（7 个子命令）
+│       ├── prebuild-rust-backends.sh   # Rust 后端统一预编译调度
+│       ├── ensure-go-toolchain.sh  # Go 工具链兜底安装与硬校验
+│       ├── build-firmware.sh       # 编译固件（含并行重试与失败诊断）
+│       ├── package-firmware.sh     # 整理打包（重命名 / 架构自检 / SHA256）
+│       ├── publish-release.sh      # 发布到 Release（幂等追加 + 下载一览）
+│       ├── clean-old-releases.sh   # 按归组清理历史 Release
+│       ├── verify-artifact-naming.sh   # 命名不变性校验（与基线比对）
+│       └── artifact-naming.baseline.tsv  # 重构前命名快照（3456 行断言）
 ├── docs/                     # GitHub Pages 静态落地页源码
 └── README.md                 # 固件说明文档
 ```

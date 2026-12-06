@@ -11,7 +11,7 @@
 #   传不同 MT_MODE 编译」的组合，构建期生成则与产物一一对应。
 #
 # 落点遵循仓库既有 overlay 约定：$(TOPDIR)/files 会被原样并入 rootfs，
-# Scripts/Settings.sh 也已经用 ./files/etc/uci-defaults 生成主题种子。
+# Scripts/apply-build-settings.sh 也已经用 ./files/etc/uci-defaults 生成主题种子。
 # 因此这里写 ./files/etc/config/online-upgrade，覆盖包自带的同名 conffile，
 # 首次开机即为对应机型的升级源，用户在 LuCI 里改过后由 keep.d 保留。
 #
@@ -25,27 +25,26 @@
 # 故不写入预设，避免产生「配了却不起作用」的假象。
 #
 # 用法（在 OpenWrt 源码树根目录，defconfig 之前由 Settings.sh 调用）：
-#   Scripts/OnlineUpgradePreset.sh
+#   Scripts/apply-online-upgrade-preset.sh
 
 set -euo pipefail
 
+# 命名规则真源：与 WRT-CORE 的变量初始化、打包重命名共用同一份推导，
+# 不再各自维护一份「约定一致」的副本。
+PRESET_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=ci/lib/naming.sh
+. "$PRESET_DIR/ci/lib/naming.sh"
+
 WRT_CONFIG="${WRT_CONFIG:-}"
-WRT_DEVICE="${WRT_DEVICE:-${WRT_CONFIG%%-*}}"
 WRT_VARIANT="${WRT_VARIANT:-}"
 MT_MODE="${MT_MODE:-}"
-# 架构段：由 WRT-CORE「初始化构建变量」导出；本地手动构建时按机型回退。
-# 取值必须能被 luci-app-online-upgrade `compat::asset_arch()` 识别，
-# 否则插件把资产判成「未声明架构」，规则命中也不写进匹配依据。
-WRT_ARCH="${WRT_ARCH:-}"
-if [ -z "$WRT_ARCH" ]; then
-	case "$WRT_DEVICE" in
-		X86) WRT_ARCH="x86-64" ;;
-		*) WRT_ARCH="aarch64" ;;
-	esac
-fi
-# 归组优先级与 WRT-CORE「初始化构建变量」完全一致：
-#   有变体按变体（NetWiz / FM350 / 自用），否则按 MT 模式，再否则 BASE
-WRT_TAG_GROUP="${WRT_TAG_GROUP:-${WRT_VARIANT:-${MT_MODE:-BASE}}}"
+
+# 机型 / 架构 / 归组：CI 下由 Scripts/ci/init-build-vars.sh 导出；本地手动构建
+# 时按同一套规则回退（命名库保证两边推导结果一致）。
+WRT_DEVICE="${WRT_DEVICE:-$(wrt_device_of_config "$WRT_CONFIG")}"
+WRT_ARCH="${WRT_ARCH:-$(wrt_arch_of_device "$WRT_DEVICE")}"
+# 归组优先级与 init-build-vars.sh 完全一致（有变体按变体，否则按 MT，否则 BASE）
+WRT_TAG_GROUP="${WRT_TAG_GROUP:-$(wrt_tag_group_of "$WRT_VARIANT" "$MT_MODE")}"
 
 TARGET="./files/etc/config/online-upgrade"
 UPGRADE_REPO="${ONLINE_UPGRADE_SOURCE_REPO:-LianXia233/OpenWRT-CI}"
@@ -62,45 +61,19 @@ if [ -z "$WRT_DEVICE" ]; then
 	exit 0
 fi
 
-# 资产名规则取自 WRT-CORE「整理并打包固件」：
+# 资产名规则取自 Scripts/ci/lib/naming.sh（打包阶段调用同一套函数）：
 #   <机型>-<模组插件>-<架构>-<编译日期>-<固件类型>.<扩展名>
-#   - H5000M / AP3000M：<机型>-<模组插件>-aarch64-<YY.MM.DD>-sysupgrade.bin
-#   - X86：<机型>-<模组插件>-x86-64-<YY.MM.DD>-efi.img.gz（无 sysupgrade.bin）
-#   - 例：H5000M-NetWiz-MT5700-aarch64-26.11.09-sysupgrade.bin
-#         H5000M-SelfUse-aarch64-26.11.09-sysupgrade.bin（自用，文件名已 ASCII 化）
-#         X86-NetWiz-MT5700-x86-64-26.11.09-efi.img.gz
-# 模组插件段全 ASCII（含 NetWiz-MT5700 这类带连字符的组合），不再出现中文
-# 被 GitHub 字节化成 `.` 的资产名；日期段用 [0-9]{2}\.[0-9]{2}\.[0-9]{2}
-# 明确锚定，既能被上游 version::pick() 解析成日期型版本号，也不会误匹配
-# 轮换前遗留的旧格式资产。
-# 架构段必须出现：上游 compat::asset_arch() 靠它判定架构，缺了就是
-# arch_check=undeclared（机型再对也不允许自动升级）。架构段放在日期之前，
-# 旧的宽松正则（[A-Za-z0-9-]+-[0-9]{2}\.[0-9]{2}\.[0-9]{2}-）依然能命中，
-# 已刷老固件的设备可直接在线升级到新命名产物。
-# 模组段精确化：WRT_FLAVOR 由 WRT-CORE 导出（如 NetWiz-MT5700），用它锚定变体，
-# 否则同一归组里 NetWiz-FM350 与 NetWiz-MT5700 会被同一条正则同时命中，
-# 插件按资产顺序取第一个 —— 可能刷错变体。本地手动构建等取不到值时退回通配。
-case "${WRT_FLAVOR:-}" in
-	'' | *[!A-Za-z0-9-]*) FLAVOR_RE='[A-Za-z0-9-]+' ;;
-	*) FLAVOR_RE="$WRT_FLAVOR" ;;
-esac
+# 模组段精确化：WRT_FLAVOR 由 init-build-vars.sh 导出（如 NetWiz-MT5700），用它
+# 锚定变体，否则同一归组里 NetWiz-FM350 与 NetWiz-MT5700 会被同一条正则同时
+# 命中，插件按资产顺序取第一个 —— 可能刷错变体。本地手动构建等取不到值时退回
+# 通配（wrt_flavor_regex 内部处理）。
+PATTERN="$(wrt_asset_pattern "$WRT_DEVICE" "${WRT_FLAVOR:-}" "$WRT_ARCH")"
 
-# 刷机类型段同样锚定：x86 默认取 UEFI 镜像（现代小主机/软路由主流引导方式）。
-# BIOS/Legacy 引导的机器需把 firmware_pattern 里的 efi 改成
-# combined —— 两种镜像的分区表不同，不能混用。
+# 未知机型告警：命名库对未知机型按 sysupgrade.bin 兜底，这里显式提示人工核对。
 case "$WRT_DEVICE" in
-	X86)
-		TYPE_RE='efi\.img\.gz'
-		;;
-	H5000M | AP3000M)
-		TYPE_RE='sysupgrade\.bin'
-		;;
-	*)
-		echo "::warning::未知机型 ${WRT_DEVICE}，按 sysupgrade.bin 规则生成，请核对资产名"
-		TYPE_RE='sysupgrade\.bin'
-		;;
+	X86 | H5000M | AP3000M) ;;
+	*) echo "::warning::未知机型 ${WRT_DEVICE}，按 sysupgrade.bin 规则生成，请核对资产名" ;;
 esac
-PATTERN="^${WRT_DEVICE}-${FLAVOR_RE}-${WRT_ARCH}-[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}-${TYPE_RE}\$"
 
 # v2.7 统一规则：TAG 追踪模式与过滤正则解耦为两个独立选项。
 #   tag      = latest（追踪最新 Release）
@@ -108,11 +81,11 @@ PATTERN="^${WRT_DEVICE}-${FLAVOR_RE}-${WRT_ARCH}-[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}-
 # 这样三个 CI 仓库（OpenWRT-CI / H5000M-CI-Qmodem / OpenWRT-CI-H5000M）
 # 生成的预设字段结构完全一致，且老插件仍能把 tag=latest 当作追最新处理。
 TAG='latest'
-TAG_RULE="^${WRT_TAG_GROUP}-"
+TAG_RULE="$(wrt_tag_rule "$WRT_TAG_GROUP")"
 
 mkdir -p "$(dirname "$TARGET")"
 {
-	printf '# 出厂预设：构建期由 Scripts/OnlineUpgradePreset.sh 按机型生成，勿手改\n'
+	printf '# 出厂预设：构建期由 Scripts/apply-online-upgrade-preset.sh 按机型生成，勿手改\n'
 	printf 'config online-upgrade %s\n' "'settings'"
 	printf "\toption repo '%s'\n" "$UPGRADE_REPO"
 	printf "\toption tag '%s'\n" "$TAG"

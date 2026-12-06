@@ -7,8 +7,8 @@
 # 与 XXX-MT-AUTO 系列的关系：
 #   - 配置层用 Config/H5000M-WIFI-YES-NETMONITOR.txt（母配置板级定义 +
 #     luci-app-netmonitor + luci-app-taygedo 段）
-#   - MT 层固定走 MT5700 方案：MT 选择必须走独立配置层（ApplyMTMode.sh
-#     在空模式时会显式禁用全部 MT 包，Packages.sh 的 MT5700 克隆也由
+#   - MT 层固定走 MT5700 方案：MT 选择必须走独立配置层（apply-mt-mode.sh
+#     在空模式时会显式禁用全部 MT 包，fetch-packages.sh 的 MT5700 克隆也由
 #     MT_MODE=MT5700 驱动），不能内嵌进配置文件 —— 本工作流矩阵直接绑定
 #     MT_MODE=MT5700，与配置头部注释一致。
 #   - 归组标签固定「自用」：WRT_VARIANT=自用 → Release 标题与 Tag 保持中文
@@ -42,7 +42,7 @@ on:
 permissions: write-all
 
 jobs:
-  config:
+  build:
     name: H5000M-WIFI-YES-NETMONITOR（自用 · MT5700 方案）
     strategy:
       fail-fast: false

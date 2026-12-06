@@ -2,20 +2,20 @@
 # SPDX-License-Identifier: MIT
 # H5000M 自用（NETMONITOR）变体专用：把 luci-app-netmonitor 放进 package/
 #
-# 为什么不写进 Scripts/Packages.sh：那是全机型共用入口，改动它会影响
+# 为什么不写进 Scripts/fetch-packages.sh：那是全机型共用入口，改动它会影响
 # H5000M / AP3000M / X86 三套既有构建。本插件只服务作者自用的
 # H5000M-WIFI-YES-NETMONITOR 配置（Release 归组「自用」），因此独立成脚本，
 # 由 WRT-CORE 中带 contains(env.WRT_CONFIG,'NETMONITOR') 条件的步骤调用，
 # 现有机型构建路径完全不执行本脚本。
 #
 # 历史：本脚本原先同时负责 luci-app-taygedo（塔吉多签到）。2026-11 起该包
-# 已改为**配置驱动**，由 Scripts/Packages-Taygedo.sh 独立导入 —— 任何机型
+# 已改为**配置驱动**，由 Scripts/fetch-packages-taygedo.sh 独立导入 —— 任何机型
 # 只要在 Config/*.txt 写了 CONFIG_PACKAGE_luci-app-taygedo=y 就会生效，
 # 不再与 NETMONITOR 变体绑定。两个包的取包逻辑差异较大（taygedo 需要做
 # Release 资产名解析与版本对齐），合在一起只会让分支互相牵连，故拆分。
 #
 # 用法（在 OpenWrt 源码树的 package/ 目录下执行）：
-#   $GITHUB_WORKSPACE/Scripts/Packages-NetMonitor.sh
+#   $GITHUB_WORKSPACE/Scripts/fetch-packages-netmonitor.sh
 
 set -euo pipefail
 
@@ -30,7 +30,7 @@ set -euo pipefail
 # （LUCI_NAME=$(notdir ${CURDIR})）。因此目录名必须精确等于 luci-app-netmonitor，
 # 且构建环境不得导出同名 PKG_NAME 环境变量（一旦导出，所有 luci 包的包名都会
 # 被钉成同一个值，packageinfo/.config 错乱，compile 目标消失）。本仓库的
-# WRT-CORE.yml / Packages.sh 均未设置该环境变量，安全。
+# WRT-CORE.yml / fetch-packages.sh 均未设置该环境变量，安全。
 PKG1=luci-app-netmonitor
 REPO1=LianXia233/luci-app-netmonitor
 BRANCH1="${NETMONITOR_BRANCH:-main}"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # =============================================================================
-# Build-Rust-Prebuilt.sh — 统一 Rust 后端预编译（官方 Rust SDK 交叉编译）
+# build-rust-prebuilt.sh — 统一 Rust 后端预编译（官方 Rust SDK 交叉编译）
 #
 # 覆盖过去在 OpenWrt buildroot（build_dir）内调 cargo 的三个 Rust 插件：
 #   luci-app-mt5700（mt5700d）/ luci-app-h5000m-fancontrol / luci-app-fm350（fm350d）。
@@ -18,9 +18,9 @@
 #      红掉，而不是拖到固件编译中后期。
 #
 # 用法（在 OpenWrt 源码树根目录）：
-#   Build-Rust-Prebuilt.sh <包目录> <rust 工程相对包目录> <二进制名> [额外 cargo 参数...]
-#   例：Build-Rust-Prebuilt.sh ./package/luci-app-fm350 rust fm350d
-#   调试：Build-Rust-Prebuilt.sh --inject-only <包目录> <rust 目录> <二进制名>
+#   build-rust-prebuilt.sh <包目录> <rust 工程相对包目录> <二进制名> [额外 cargo 参数...]
+#   例：build-rust-prebuilt.sh ./package/luci-app-fm350 rust fm350d
+#   调试：build-rust-prebuilt.sh --inject-only <包目录> <rust 目录> <二进制名>
 #         （跳过编译，只重放 Makefile 注入，便于验证上游包结构变化）
 #
 # 环境变量（均可选）：
@@ -33,7 +33,7 @@
 # 注入行为（RUST_NO_INJECT 未设置时）：
 #   在包 Makefile 末尾（fm350 为 $(eval 之前）追加 CI-RUST-PREBUILT 守卫块：
 #   build_dir 里存在 <包>/prebuilt/<二进制名> 时直接取用并跳过 buildroot 内
-#   cargo；产物缺失时守卫自动失效，回退原始 cargo 路径（配合 Packages.sh 写
+#   cargo；产物缺失时守卫自动失效，回退原始 cargo 路径（配合 fetch-packages.sh 写
 #   入的 .cargo/config.toml 链接器兜底，行为与迁移前一致）。
 #
 # 退出码：0 成功；非 0 失败（调用方应让步骤红掉，不做静默回退）。
@@ -224,7 +224,7 @@ fi
 # ---------------------------------------------------------------------------
 if ! command -v cargo >/dev/null 2>&1; then
 	say "未检测到 cargo，安装 rustup（minimal profile）"
-	bash "$SCRIPT_DIR/Install-Rustup.sh" || die "rustup 安装失败"
+	bash "$SCRIPT_DIR/install-rustup.sh" || die "rustup 安装失败"
 	# shellcheck disable=SC1091
 	. "$HOME/.cargo/env"
 fi

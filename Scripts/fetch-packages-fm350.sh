@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: MIT
 # FM350 变体专用：把 luci-app-fm350 源码放进 package/
 #
-# 为什么不写进 Scripts/Packages.sh：那是全机型共用入口，改动它会影响
+# 为什么不写进 Scripts/fetch-packages.sh：那是全机型共用入口，改动它会影响
 # H5000M / AP3000M / X86 三套既有构建。FM350 变体才需要这个包，因此独立
 # 成脚本，由 WRT-CORE 中带 contains(env.WRT_CONFIG,'FM350') 条件的步骤调用，
 # 现有机型构建路径完全不执行本脚本。
 #
 # 用法（在 OpenWrt 源码树的 package/ 目录下执行）：
-#   $GITHUB_WORKSPACE/Scripts/Packages-FM350.sh
+#   $GITHUB_WORKSPACE/Scripts/fetch-packages-fm350.sh
 
 set -euo pipefail
 

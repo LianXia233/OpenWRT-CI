@@ -83,8 +83,8 @@ UPDATE_PACKAGE "openclash" "vernesong/OpenClash" "dev" "pkg"
 UPDATE_PACKAGE "passwall" "Openwrt-Passwall/openwrt-passwall" "main" "pkg"
 UPDATE_PACKAGE "passwall2" "Openwrt-Passwall/openwrt-passwall2" "main" "pkg"
 
-# Honk eBPF 透明代理：已改为配置驱动源码包（见 Scripts/Packages-Honk.sh）。
-# 与仓库其他 Rust 后端一致：Build-Honk-Prebuilt.sh 在 runner 侧用 rustup
+# Honk eBPF 透明代理：已改为配置驱动源码包（见 Scripts/fetch-packages-honk.sh）。
+# 与仓库其他 Rust 后端一致：build-honk-prebuilt.sh 在 runner 侧用 rustup
 # 官方 SDK + Zig + bpf-linker 源码交叉编译，产物回填 package/honk/files；
 # buildroot 的 Build/Compile 只消费产物、不调 OpenWrt rust/host 编译 Rust。
 # 包本身仍由 defconfig + apk 解析依赖；不再走首启 APK 安装。
@@ -350,7 +350,7 @@ FOLD_MT5700M() {
 	# 编译 Rust 后端（std-only，零第三方依赖，rust-lld 自包含链接）
 	if [ "${WRT_TEST:-false}" != "true" ]; then
 		if ! command -v rustup >/dev/null 2>&1; then
-			bash "$SCRIPT_DIR/Install-Rustup.sh"
+			bash "$SCRIPT_DIR/install-rustup.sh"
 		fi
 		export PATH="$HOME/.cargo/bin:$PATH"
 		rustup target add "$RUST_TARGET" >/dev/null 2>&1 || true
@@ -398,7 +398,7 @@ FOLD_MT5700M() {
 #
 # 链接器取交叉 gcc 而非 rust-lld：rust-lld 不是编译器驱动，接不住 ring 传来的
 # -Wl, 前缀参数；<arch>-openwrt-linux-musl-gcc 与固件同一份 musl，其 ld 认得
-# 该 erratum 选项（Build-Taygedo.sh 处理 ring 用的就是它）。
+# 该 erratum 选项（build-taygedo.sh 处理 ring 用的就是它）。
 SETUP_RUST_FOR_MT5700() {
 	local RUST_TARGET="aarch64-unknown-linux-musl"
 	case "${WRT_TARGET:-${WRT_CONFIG:-}}" in
@@ -411,7 +411,7 @@ SETUP_RUST_FOR_MT5700() {
 	fi
 
 	if ! command -v rustup >/dev/null 2>&1; then
-		bash "$SCRIPT_DIR/Install-Rustup.sh"
+		bash "$SCRIPT_DIR/install-rustup.sh"
 	fi
 	export PATH="$HOME/.cargo/bin:$PATH"
 	rustup target add "$RUST_TARGET" >/dev/null 2>&1 || true
@@ -504,8 +504,8 @@ FIX_H5000M_NETMODE_SRC
 #      但内核 BTF / kmod 依赖必须先在镜像里，离线 add 的失败面太大；
 #   3. 上游 breeze303 资产停在旧版本，与 QiuSimons 正在维护的
 #      luci-app-honk 已经分叉。
-# 现行方案：Scripts/Packages-Honk.sh 把 honk / luci-app-honk 作为正常包
-# 导入 package/，并清掉上游 aarch64_generic 预编译 core；Build-Honk-Prebuilt.sh
+# 现行方案：Scripts/fetch-packages-honk.sh 把 honk / luci-app-honk 作为正常包
+# 导入 package/，并清掉上游 aarch64_generic 预编译 core；build-honk-prebuilt.sh
 # 在 runner 侧用 rustup 官方 Rust SDK 源码交叉编译 honk-core，产物架构跟随
 # target（H5000M 为 aarch64_cortex-a53），由 defconfig + apk/opkg 在构建期
 # 解析全部依赖。

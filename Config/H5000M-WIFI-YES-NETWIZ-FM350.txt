@@ -68,7 +68,7 @@ CONFIG_PACKAGE_jsonfilter=y
 # [ -f /etc/init.d/xxx ] 或 [ -x /etc/init.d/xxx ] 存在性守卫，属软依赖，
 # 未安装时静默跳过，因此本文件不声明这些包。
 #
-# MT 相关包一律交给 MT_MODE 决定：Scripts/ApplyMTMode.sh 在本层之后执行，
+# MT 相关包一律交给 MT_MODE 决定：Scripts/apply-mt-mode.sh 在本层之后执行，
 # 会用 =n 覆盖本文件可能写入的任何 MT 包，故本文件不声明任何 MT 包。
 
 # ===== Fibocom FM350-GL 模组：luci-app-fm350 =====
@@ -99,5 +99,5 @@ CONFIG_PACKAGE_kmod-usb-serial-option=y
 
 # FM350 走 RNDIS 数据通道，与 MT5700M 方案的 QMI vendor 驱动
 # （kmod-qmi_wwan_f / kmod-qmi_wwan_q）不争抢同名 .ko，无 rootfs 文件冲突。
-# MT 相关包一律交给 MT_MODE 决定：Scripts/ApplyMTMode.sh 在本层之后执行，
+# MT 相关包一律交给 MT_MODE 决定：Scripts/apply-mt-mode.sh 在本层之后执行，
 # 会用 =n 覆盖本文件可能写入的任何 MT 包，故本文件不声明任何 MT 包。

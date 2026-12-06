@@ -3,7 +3,7 @@
 # luci-app-taygedo 取包：从 LianXia233/taygedo-CI 提取 OpenWrt 包与 Rust 源码。
 #
 # 用法（在 OpenWrt 源码树的 package/ 目录下执行）：
-#   $GITHUB_WORKSPACE/Scripts/Packages-Taygedo.sh
+#   $GITHUB_WORKSPACE/Scripts/fetch-packages-taygedo.sh
 #
 # 环境变量（均可选）：
 #   TAYGEDO_REPO      上游仓库，默认 LianXia233/taygedo-CI
@@ -14,7 +14,7 @@
 #
 # ── 两种模式 ────────────────────────────────────────────────────────────────
 # 源码编译（默认）：把仓库的 Rust 工程复制到包目录 src/，随后由
-#   Scripts/Build-Taygedo.sh 在固件编译前交叉编译，产物落到包目录 local/。
+#   Scripts/build-taygedo.sh 在固件编译前交叉编译，产物落到包目录 local/。
 #   优点：与固件同工具链、同 musl、同 feature，不依赖跨仓库发版节奏。
 #
 # 预编译下载（TAYGEDO_PREBUILT=1）：保持原逻辑，把 Release 里的
@@ -187,7 +187,7 @@ if [ "$MODE" != "1" ]; then
 
 	rm -rf "./${UPSTREAM_DIR}"
 
-	# 源码变更后旧产物必须失效：Build-Taygedo.sh 靠 BUILD-INFO 里的 src_rev
+	# 源码变更后旧产物必须失效：build-taygedo.sh 靠 BUILD-INFO 里的 src_rev
 	# 判断复用，这里顺手清掉本地二进制，避免「改了代码仍打旧包」。
 	rm -rf "./${PKG}/local"
 
@@ -404,5 +404,5 @@ if [ "$MODE" = "1" ]; then
 else
 	say "${PKG} 就位（源码编译模式）：$(cd "./${PKG}" && ls | tr '\n' ' ')"
 	say "架构 ${TG_ARCH} · triple ${TG_TRIPLE} · 上游 ${REPO}@${BRANCH} (${SRC_REV})"
-	say "下一步由 Scripts/Build-Taygedo.sh 交叉编译 → ${PKG}/local/taygedo-rs"
+	say "下一步由 Scripts/build-taygedo.sh 交叉编译 → ${PKG}/local/taygedo-rs"
 fi

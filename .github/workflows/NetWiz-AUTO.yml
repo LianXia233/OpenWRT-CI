@@ -6,14 +6,14 @@
 # 与 XXX-MT-AUTO 系列的关系：
 #   - 配置层改用 Config/<机型>-NETWIZ*.txt（母配置板级定义 + luci-app-netwiz 段）
 #   - 矩阵覆盖 NetWiz 家族三种组合（纯 NetWiz 已移除，仅保留组合变体），共 9 个 job：
-#       NetWiz + MT5700    MT_MODE=MT5700（MT 层由 ApplyMTMode.sh 叠加）
+#       NetWiz + MT5700    MT_MODE=MT5700（MT 层由 apply-mt-mode.sh 叠加）
 #       NetWiz + MT5700M   MT_MODE=MT5700M（自 2026-10-07 起暂时禁用：不稳定）
 #       NetWiz + FM350     MT_MODE 留空
 #   - 归组：NetWiz 家族统一归组「NetWiz」——NetWiz 是独立产品分类，
 #     即使组合变体内部使用 MT / FM350 插件，也只属于 NetWiz，
 #     绝不进入 MT5700 / MT5700M / FM350 等其他分类。
-#   - MT_MODE 不能内嵌进配置文件：ApplyMTMode.sh 在空模式时会显式禁用全部
-#     MT 包，Packages.sh 的 FOLD_MT5700M（MT5700M 的 Rust 后端折叠）也必须
+#   - MT_MODE 不能内嵌进配置文件：apply-mt-mode.sh 在空模式时会显式禁用全部
+#     MT 包，fetch-packages.sh 的 FOLD_MT5700M（MT5700M 的 Rust 后端折叠）也必须
 #     由 MT_MODE=MT5700M 驱动 —— MT 选择必须走独立配置层。
 #
 # 矩阵用 include 而非笛卡尔积：三个机型的源码上游不同（H5000M / AP3000M 取
@@ -48,7 +48,7 @@ on:
 permissions: write-all
 
 jobs:
-  config:
+  build:
     name: ${{ matrix.CONFIG }}（NetWiz 家族）
     strategy:
       fail-fast: false

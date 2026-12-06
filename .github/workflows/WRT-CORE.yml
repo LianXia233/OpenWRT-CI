@@ -13,7 +13,7 @@ on:
       WRT_THEME:
         required: true
         type: string
-      # 以下局域网 / 无线默认值统一由 Config/Defaults.txt 提供（优先级：
+      # 以下局域网 / 无线默认值统一由 Config/DEFAULTS.txt 提供（优先级：
       # 本输入显式传入 > 配置文件默认）。留空（default: ""）即使用配置文件值，
       # 各调用方无需再重复传参；需要单独覆盖时传对应值即可。
       WRT_NAME:
@@ -56,7 +56,7 @@ on:
       #   MT5700  —— 仅 luci-app-mt5700（方案 B）
       #   MT5700M —— luci-app-mt5700m + sms-tool_q + ubus-at-daemon（方案 A）
       #   [禁用] MT5700M 自 2026-10-07 起暂时禁用（不稳定），守卫步骤会直接拦截。
-      # 其他值在 ApplyMTMode / VerifyMTMode / Packages.sh 中报错并终止。
+      # 其他值在 apply-mt-mode.sh / VerifyMTMode / fetch-packages.sh 中报错并终止。
       MT_MODE:
         required: false
         type: string
@@ -118,105 +118,16 @@ jobs:
           echo "::error::MT5700M 变体已暂时禁用（2026-10-07 起，原因：不稳定）。如需恢复，请移除本守卫步骤并恢复各入口的 MT5700M 配置项。"
           exit 1
 
+      # 环境准备与产物整理的逻辑已全部抽到 Scripts/ci/*.sh，本 workflow 只保留
+      # 编排：每一步只声明「做什么」，具体「怎么做」在脚本里，便于本地复现与
+      # 单独调试。命名规则的真源在 Scripts/ci/lib/naming.sh。
       - name: 预检并释放磁盘空间
-        # 2026-11-11 的 H5000M MT 编译只跑了 14 分钟就失败：宿主先告警
-        # 「Free space left: 46 MB」，随后 arm-trusted-firmware-mediatek 与
-        # golang-bootstrap 报编译失败，最后 runner 自己连诊断日志都写不进去
-        # （No space left on device）而崩溃 —— 真正原因是磁盘写满，不是代码。
-        # 托管 runner 不同区域/批次的根分区容量并不一致（正常机 145G，实测
-        # 会调度到明显偏小的机器），而一次全量编译约需 25~30G（build_dir 16G
-        # + staging/dl/tmp/toolchain 约 7G + Rust 产物约 0.6G，另加 ccache）。
-        # 因此在任何耗时操作之前先清掉镜像里与编译无关的大件，并检查可用空间：
-        # 空间不足就立刻失败并给出可执行建议，避免白跑十几分钟再崩掉。
         timeout-minutes: 10
-        run: |
-          # 托管镜像预装、但 OpenWrt 编译完全用不到的大件（合计约 15~20G）
-          sudo rm -rf \
-            /usr/share/dotnet \
-            /usr/local/lib/android \
-            /usr/local/share/boost \
-            /opt/ghc \
-            /opt/hostedtoolcache/CodeQL 2>/dev/null || true
-          # .deb 缓存对本次编译无用（后续 init 脚本按需重新下载）
-          sudo apt-get -yqq clean 2>/dev/null || true
-          # 部分镜像预装了大量 Docker 镜像，构建不使用
-          if command -v docker >/dev/null 2>&1; then
-            sudo docker image prune -af >/dev/null 2>&1 || true
-          fi
-
-          df -h
-          # 构建目录稍后会落在 /mnt/build_wrt；/mnt 与 / 可能属于不同分区，
-          # 取两者中较小的可用空间作为实际可写入空间。
-          avail_mb() { df -Pk "$1" 2>/dev/null | awk 'NR==2{print $4+0}'; }
-          ROOT_MB=$(avail_mb /); ROOT_MB=${ROOT_MB:-0}
-          MNT_MB=$(avail_mb /mnt); MNT_MB=${MNT_MB:-0}
-          AVAIL_MB=$ROOT_MB
-          # 用 if 而非 `&&` 串联：run 以 bash -e 执行，条件不成立的行尾返回 1
-          # 会直接终止整个步骤。
-          if [ "$MNT_MB" -gt 0 ] && [ "$MNT_MB" -lt "$AVAIL_MB" ]; then
-            AVAIL_MB=$MNT_MB
-          fi
-          echo "清理后可用空间：$((AVAIL_MB / 1024)) MB（/= $((ROOT_MB / 1024)) MB, /mnt= $((MNT_MB / 1024)) MB）"
-
-          # 25G 以下必然在半途写满（重试也一样），直接 fail 换取一次重新调度；
-          # 25~35G 属紧平衡，允许继续但在日志里留下预警。
-          if [ "$AVAIL_MB" -lt 25600 ]; then
-            echo "::error::可用磁盘仅 ${AVAIL_MB} MB（< 25600 MB），不足以完成一次全量编译。该 runner 根分区容量异常偏小，请重新运行本工作流（会调度到新机器）。"
-            exit 1
-          fi
-          if [ "$AVAIL_MB" -lt 35840 ]; then
-            echo "::warning::可用磁盘仅 ${AVAIL_MB} MB，编译后期可能逼近上限，如失败请优先重跑。"
-          fi
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/preflight-disk.sh"
 
       - name: 选择 apt 镜像
-        # 托管 runner 的 azure.archive.ubuntu.com 会间歇性退化到几十 kB/s，而且不报错：
-        # 内置 /etc/apt/apt-mirrors.txt 只在「镜像出错」时降级，慢而不失败永远不触发它。
-        # 2026-11-06 的初始化失败全是这一形态 —— 上游脚本要下 661 MB 依赖，实测 50 kB/s
-        # 时单个 8.5 MB 的 texlive-binaries 就走掉 3 分钟，任何时间预算都兜不住。
         timeout-minutes: 5
-        run: |
-          # 测速必须带真实体积：上一版探的是 1.76 MB 的 main/Packages.gz，小文件测的是
-          # 连接建立而不是持续吞吐。run 124 的实测输出是 azure=45627172 / archive=1045578
-          # —— 探测把慢镜像判成快 44 倍，而几分钟后同一个 azure 下 bulk .deb 只有约
-          # 50 kB/s。小文件探测不只是测不出退化，它会主动把慢镜像选进来。
-          # 这里改用 universe 的 Packages.xz（15.0 MB，apt 自己就要下载）并用 Range
-          # 只取前 8 MB：50 kB/s 时 8 MB 要 160 秒，必然超过 --max-time 而现形。
-          probe() {
-            local sp
-            sp=$(curl -sSL -r 0-8388607 -o /dev/null --connect-timeout 10 --max-time 25 \
-              -w '%{speed_download}' "$1" 2>/dev/null || true)
-            echo "${sp:-0}" | cut -d. -f1
-          }
-          # 代号取自 runner 镜像，避免 runner 升级后探测目标 404（404 会让两边都测到 0，
-          # 判定退回「保持默认」，属安全降级而不是误切换）
-          . /etc/os-release 2>/dev/null || true
-          IDX="dists/${VERSION_CODENAME:-resolute}/universe/binary-amd64/Packages.xz"
-          AZ=$(probe "http://azure.archive.ubuntu.com/ubuntu/${IDX}")
-          ALT=$(probe "https://archive.ubuntu.com/ubuntu/${IDX}")
-          AZ=${AZ:-0}
-          ALT=${ALT:-0}
-          echo "apt 批量吞吐实测（字节/秒）：azure=${AZ} archive=${ALT}"
-
-          # 只在 azure 确实慢、且官方 archive 明显更快时切换；两边都快或都快不动时
-          # 保持原配置，避免把正常环境改坏。
-          if [ "$AZ" -lt 300000 ] && [ "$ALT" -ge $((AZ * 2)) ] && [ "$ALT" -ge 300000 ]; then
-            echo "azure 吞吐低于 300 kB/s 且 archive 明显更快，改为 archive.ubuntu.com 优先"
-            printf '%s\t%s\n' \
-              'https://archive.ubuntu.com/ubuntu/' 'priority:1' \
-              'https://security.ubuntu.com/ubuntu/' 'priority:2' \
-              'http://azure.archive.ubuntu.com/ubuntu/' 'priority:3' \
-              | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-            # mirrorlist 只覆盖走 apt-mirrors.txt 的条目；硬编码 azure 的 sources 一并替换，
-            # 否则未接 mirrorlist 的源仍会打到慢镜像。
-            sudo sed -i \
-              's|http://azure\.archive\.ubuntu\.com/ubuntu/|https://archive.ubuntu.com/ubuntu/|g' \
-              /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
-            echo "APT_MIRROR=archive" >> "$GITHUB_ENV"
-          else
-            echo "保持 runner 默认镜像配置"
-            # 记录当前主镜像，供「初始化编译环境」失败重试时切到另一个源。
-            echo "APT_MIRROR=azure" >> "$GITHUB_ENV"
-          fi
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/setup-apt-mirror.sh"
 
       # 上游初始化脚本统一改由 FluxDown 下载（技能要求：CI 下载走 FluxDown，
       # curl 仅用于探测与安装 CLI）。脚本约 12 KB，单连接即可。
@@ -231,287 +142,14 @@ jobs:
           cache-dir: /tmp
 
       - name: 初始化编译环境
-        # 上游依赖约 661 MB，正常 3~5 分钟。2026-11-07 的失败形式是：镜像探测
-        # 时吞吐正常，随后 bulk 下载断连，job 拖到 60~106 分钟后被 runner 判定
-        # 通信超时，日志整段丢失（连失败点都看不到）。这里给 step 一个硬上限，
-        # 宁可早失败保留日志，也不让它无界挂死。
         timeout-minutes: 60
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          # 托管 runner 的 apt 镜像（azure.archive.ubuntu.com）偶发单包卡死：
-          # 2026-11-06 定时编译的 job 大量停在依赖下载阶段（实测单个包等待 549 s，
-          # 整步 40 分钟以上，而正常仅 3.5 分钟），最终被 runner 通信超时终止、
-          # 连日志都没留下。卡住的连接 30 s 后放弃并重试，不再无限等待。
-          #
-          # 必须写进 apt.conf.d 而不是只加在命令行 -o 参数上：上游
-          # init_build_environment.sh 自己调 apt，读不到本步骤的参数，那 661 MB
-          # 的依赖下载才是真正会卡死的地方。
-          sudo tee /etc/apt/apt.conf.d/99-ci-transfer-guard >/dev/null <<'EOF'
-          Acquire::http::Timeout "30";
-          Acquire::https::Timeout "30";
-          Acquire::http::Connection-Timeout "15";
-          Acquire::Retries "5";
-          Acquire::http::Pipeline-Depth "0";
-          DPkg::Lock::Timeout "120";
-          EOF
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/setup-build-env.sh"
 
-          # 失败重试时换一条链路：探测只反映步骤开始那一瞬的吞吐，
-          # 2026-11-07 的故障正是「探测正常、随后 bulk 下载断连」，
-          # 只在开始时择优一次覆盖不了这种退化。
-          switch_apt_mirror() {
-            local target
-            if [ "${APT_MIRROR:-azure}" = "archive" ]; then
-              target="azure"
-            else
-              target="archive"
-            fi
-            echo "切换 apt 主镜像：${APT_MIRROR:-azure} → ${target}" >&2
-            if [ "$target" = "archive" ]; then
-              printf '%s\t%s\n' \
-                'https://archive.ubuntu.com/ubuntu/' 'priority:1' \
-                'https://security.ubuntu.com/ubuntu/' 'priority:2' \
-                'http://azure.archive.ubuntu.com/ubuntu/' 'priority:3' \
-                | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-              sudo sed -i \
-                's|http://azure\.archive\.ubuntu\.com/ubuntu/|https://archive.ubuntu.com/ubuntu/|g' \
-                /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
-            else
-              printf '%s\t%s\n' \
-                'http://azure.archive.ubuntu.com/ubuntu/' 'priority:1' \
-                'https://archive.ubuntu.com/ubuntu/' 'priority:2' \
-                'https://security.ubuntu.com/ubuntu/' 'priority:3' \
-                | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-              sudo sed -i \
-                's|https://archive\.ubuntu\.com/ubuntu/|http://azure.archive.ubuntu.com/ubuntu/|g' \
-                /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
-            fi
-            echo "APT_MIRROR=${target}" >> "$GITHUB_ENV"
-          }
-
-          # `timeout` 只给直接子进程（bash）发信号，脚本里的 apt/dpkg 会成为
-          # 孤儿继续持锁并占用日志管道 —— 2026-11-07 的 60~106 分钟挂死正是
-          # 这种形态。重试前必须按名字清掉，否则第二次会卡在 dpkg 锁上。
-          kill_stalled_init() {
-            sudo pkill -9 -f '/tmp/init_build_environment.sh' 2>/dev/null || true
-            sudo pkill -9 -x apt 2>/dev/null || true
-            sudo pkill -9 -x apt-get 2>/dev/null || true
-            sudo pkill -9 -x dpkg 2>/dev/null || true
-          }
-
-          sudo -E apt -yqq purge firefox
-          # 移除 runner 预置的 google-chrome apt 源：其镜像偶发哈希不一致
-          # （File has unexpected size / Mirror sync in progress?），会导致
-          # `apt update` 返回非零并中断整个初始化步骤。
-          sudo rm -f /etc/apt/sources.list.d/google-chrome*.list
-          sudo -E apt -yqq update || sudo -E apt -yqq update
-          # 不做 full-upgrade / autoremove：托管 runner 每次全量升级要数分钟，
-          # 对 OpenWrt 编译零收益，属于纯耗时项
-          sudo -E apt -yqq autoclean
-          sudo -E apt -yqq clean
-          sudo -E apt -yqq install dos2unix libfuse-dev ccache
-          # 上游脚本已由上一「FluxDown」步骤落盘（Range 探测 + 单连接回退 +
-          # 尺寸复核），这里只复核文件非空。
-          [ -s /tmp/init_build_environment.sh ] || {
-            echo "::error::init_build_environment.sh 缺失或为空" >&2
-            exit 1
-          }
-          # 上游 check_system() 的代号白名单只到 noble，26.04 会直接 exit 1；
-          # 注入兼容补丁，把脚本内代号映射为已验证的 noble 参数集（补丁幂等）。
-          python3 "$GITHUB_WORKSPACE/.github/scripts/patch-init-env.py"
-          # 上游脚本第一步是 `apt full-upgrade -y`：每天全量升级宿主，下载量大、
-          # 版本还随镜像漂移，而托管 runner 镜像本身已是近期更新，apt install
-          # 也会按需升级依赖，这一步对编译零收益却放大失败面。命中则注释掉，
-          # 未命中（上游改写法）则保留原行为并告警，不硬失败。
-          if grep -qE '^[[:space:]]*apt full-upgrade -y' /tmp/init_build_environment.sh; then
-            sed -i -E \
-              's|^([[:space:]]*)apt full-upgrade -y|\1# [CI] 跳过 full-upgrade（见 WRT-CORE.yml）: apt full-upgrade -y|' \
-              /tmp/init_build_environment.sh
-            echo "已在初始化脚本中禁用 apt full-upgrade"
-          else
-            echo "::warning::未在 init_build_environment.sh 中定位到 apt full-upgrade，保留上游行为"
-          fi
-          # 依赖安装正常 3~5 分钟。单次上限 25 分钟即视为镜像/网络异常：
-          # 661 MB 在 450 kB/s 以上都能下完，更慢的链路即使跑完也会拖垮总时长，
-          # 第二次换镜像更划算。apt 已下好的 .deb 留在 /var/cache/apt/archives，
-          # 第二次从缺的包继续下，是断点续传而不是从头再来。
-          INIT_OK=0
-          for i in 1 2; do
-            if sudo timeout --kill-after=30 1500 bash /tmp/init_build_environment.sh; then
-              INIT_OK=1
-              break
-            fi
-            echo "init_build_environment 第 ${i} 次失败或超时" >&2
-            kill_stalled_init
-            pgrep -a apt || true
-            if [ "$i" = "1" ]; then
-              switch_apt_mirror
-            fi
-            sleep 10
-          done
-          if [ "$INIT_OK" != "1" ]; then
-            echo "::error::init_build_environment 连续失败，终止以避免后续编译无谓耗时"
-            exit 1
-          fi
-          sudo -E systemctl daemon-reload
-          sudo -E timedatectl set-timezone "Asia/Shanghai"
-
-          sudo mkdir -p /mnt/build_wrt
-          sudo chown $USER:$USER /mnt/build_wrt
-          sudo ln -s /mnt/build_wrt $GITHUB_WORKSPACE/wrt
-
+      # 全部派生变量（WRT_DEVICE / WRT_FLAVOR / WRT_ARCH / WRT_TAG_GROUP /
+      # WRT_RELEASE_TAG / WRT_DATE_SHORT 等）的唯一导出点。命名规则的真源在
+      # Scripts/ci/lib/naming.sh，本步骤不再自带任何命名分支。
       - name: 初始化构建变量
-        run: |
-          echo "WRT_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")" >> $GITHUB_ENV
-          echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}" >> $GITHUB_ENV
-          echo "WRT_INFO=${WRT_SOURCE%%/*}" >> $GITHUB_ENV
-          # 目标平台先落到 shell 变量再用：$GITHUB_ENV 只在「后续步骤」生效，
-          # 同一个 run 块里读 $WRT_TARGET 拿到的是空值（下方架构交叉校验要用）。
-          WRT_TARGET="$(grep -m 1 -oP '^CONFIG_TARGET_\K[\w]+(?=\=y)' ./Config/$WRT_CONFIG.txt)"
-          echo "WRT_TARGET=$WRT_TARGET" >> $GITHUB_ENV
-          echo "WRT_WIFI=wifi-yes" >> $GITHUB_ENV
-          echo "WRT_KVER=none" >> $GITHUB_ENV
-          echo "WRT_LIST=none" >> $GITHUB_ENV
-          # luci-app-taygedo 导入开关：完全由配置文件自己声明驱动。
-          # 早期这个包只服务 H5000M 自用变体，取包逻辑写死在
-          # Packages-NetMonitor.sh 里、由 contains(WRT_CONFIG,'NETMONITOR')
-          # 触发，其他机型想用就必须再改一遍 YAML。现在改为：任何
-          # Config/*.txt 只要写了 CONFIG_PACKAGE_luci-app-taygedo=y 就自动
-          # 导入，默认所有既有配置都不含该行，故对现网产物零影响。
-          if grep -qE '^[[:space:]]*CONFIG_PACKAGE_luci-app-taygedo=y[[:space:]]*$' \
-              "./Config/$WRT_CONFIG.txt" 2>/dev/null; then
-            echo "WRT_TAYGEDO=true" >> $GITHUB_ENV
-          else
-            echo "WRT_TAYGEDO=false" >> $GITHUB_ENV
-          fi
-          # luci-app-honk 导入开关：与 taygedo 同一套「配置文件自己声明」机制。
-          # 任何 Config/*.txt 写了 CONFIG_PACKAGE_luci-app-honk=y 就自动导入；
-          # 既有配置都不含该行，故对现网产物零影响。
-          if grep -qE '^[[:space:]]*CONFIG_PACKAGE_luci-app-honk=y[[:space:]]*$' \
-              "./Config/$WRT_CONFIG.txt" 2>/dev/null; then
-            echo "WRT_HONK=true" >> $GITHUB_ENV
-          else
-            echo "WRT_HONK=false" >> $GITHUB_ENV
-          fi
-          # luci-app-daeuniverse 导入开关：与 taygedo / honk 同一套机制。
-          # 任何 Config/*.txt 写了 CONFIG_PACKAGE_luci-app-daeuniverse=y 就自动
-          # 导入（当前仅 H5000M-WIFI-YES-NETMONITOR 自用配置启用）。
-          if grep -qE '^[[:space:]]*CONFIG_PACKAGE_luci-app-daeuniverse=y[[:space:]]*$' \
-              "./Config/$WRT_CONFIG.txt" 2>/dev/null; then
-            echo "WRT_DAEU=true" >> $GITHUB_ENV
-          else
-            echo "WRT_DAEU=false" >> $GITHUB_ENV
-          fi
-          # MT 模式标签：用于产物文件名 / Release Tag / 配置导出，区分双配置并行编译
-          if [ -z "${MT_MODE:-}" ]; then
-            echo "WRT_MT=NONE" >> $GITHUB_ENV
-          else
-            echo "WRT_MT=$MT_MODE" >> $GITHUB_ENV
-          fi
-          # 设备名：配置名首个 '-' 前的段（H5000M / AP3000M / X86），
-          # 用作固件文件名首段 —— 同一 Release 汇聚多设备时仍可一眼识别。
-          # 必须同时赋给 shell 变量：$GITHUB_ENV 只对「后续步骤」生效，
-          # 下方架构判定在本步骤内就要读它，只写 $GITHUB_ENV 会读到空值
-          # （空值走 case 兜底分支 → 全部机型被判成 aarch64，X86 被标错架构）。
-          WRT_DEVICE="${WRT_CONFIG%%-*}"
-          echo "WRT_DEVICE=$WRT_DEVICE" >> $GITHUB_ENV
-          # 编译日期（YY.MM.DD，TZ=UTC-8 即北京时间）：同时用于固件文件名的
-          # 日期段与 Release Tag 的日期段，二者严格同源。
-          # luci-app-online-upgrade 的 version::pick() 会从资产名取「最后一个
-          # 点分数字」当版本号，只有 YY.MM.DD / YYYY.MM.DD 才会被 is_date_tag()
-          # 认作日期型版本，进而与本机 SNAPSHOT 固件的构建日期正确比较新/旧；
-          # 写成 20261109（无点）或完全不带日期都识别不到，只能退化成按
-          # Release 发布时间判断，甚至误判降级。
-          WRT_DATE_SHORT=$(TZ=UTC-8 date +"%y.%m.%d")
-          echo "WRT_DATE_SHORT=$WRT_DATE_SHORT" >> $GITHUB_ENV
-          # 模组/插件段（固件文件名第二段）：严格按「产品/配置本身」推导，
-          # 全部使用 ASCII —— GitHub 资产名会把中文等非 ASCII 字节化
-          # （实测「自用」变成 `.`，产出 H5000M-.-sysupgrade.bin），既不可读
-          # 也无法被在线升级插件稳定匹配。Release 标题与 Tag 仍保持中文。
-          # 判断优先级：
-          #   NETMONITOR（自用）→ SelfUse（独立分类，不进入公开 MT5700）
-          #   NETWIZ 家族 → NetWiz-<组合>（NetWiz 是独立产品，即使内部含
-          #     MT / FM350 插件也只属于 NetWiz，不进入 MT5700 / MT5700M / FM350）
-          #   FM350 变体（非 NetWiz）→ FM350
-          #   其余普通配置 → 按 MT_MODE（MT5700 / MT5700M），无 MT 则 BASE
-          # BASE 是占位段，保证所有变体的文件名都是统一的四段结构。
-          case "$WRT_CONFIG" in
-            *-NETMONITOR*)
-              WRT_FLAVOR="SelfUse"
-              ;;
-            *-NETWIZ*)
-              case "$WRT_CONFIG" in
-                *-MT5700M) WRT_FLAVOR="NetWiz-MT5700M" ;;
-                *-MT5700)  WRT_FLAVOR="NetWiz-MT5700" ;;
-                *-FM350)   WRT_FLAVOR="NetWiz-FM350" ;;
-                *)         WRT_FLAVOR="NetWiz" ;;
-              esac
-              ;;
-            *-FM350*)
-              WRT_FLAVOR="FM350"
-              ;;
-            *)
-              case "${MT_MODE:-}" in
-                MT5700)  WRT_FLAVOR="MT5700" ;;
-                MT5700M) WRT_FLAVOR="MT5700M" ;;
-                *)       WRT_FLAVOR="BASE" ;;
-              esac
-              ;;
-          esac
-          echo "WRT_FLAVOR=$WRT_FLAVOR" >> $GITHUB_ENV
-          # 架构段（固件文件名第三段，位于日期之前）：取值必须是
-          # luci-app-online-upgrade `compat::asset_arch()` 认识的架构词，
-          # 否则插件把资产判成「未声明架构」（arch_check=undeclared），
-          # 即便机型命中也不会自动升级（rust/src/compat.rs：
-          # undeclared → can_upgrade=false，只能在「固件列表」里手工确认）。
-          #   aarch64 —— mediatek/filogic（H5000M、AP3000M），命中 Arch::Aarch64；
-          #   x86-64  —— x86/64，命中 Arch::X86（与 `Arch::label()` 的 x86_64 等价，
-          #              用连字符是为了让旧版固件里的 `[A-Za-z0-9-]+` 预设正则
-          #              继续命中，详见下方重命名说明）。
-          case "$WRT_DEVICE" in
-            X86)            WRT_ARCH="x86-64"  ;;
-            H5000M|AP3000M) WRT_ARCH="aarch64" ;;
-            *)
-              WRT_ARCH="aarch64"
-              echo "::warning::未知机型 ${WRT_DEVICE}，架构段按 aarch64 生成，请核对产物名"
-              ;;
-          esac
-          echo "WRT_ARCH=$WRT_ARCH" >> $GITHUB_ENV
-          # 架构交叉校验：x86 目标只允许 x86-64，其余（mediatek）只允许 aarch64。
-          # 机型名与真实目标平台对不上时在初始化阶段就红掉，而不是等编译
-          # 1~2 小时后才在打包步骤发现文件名架构段与平台不符。
-          if [ -n "${WRT_TARGET:-}" ]; then
-            if [ "$WRT_TARGET" = "x86" ] && [ "$WRT_ARCH" != "x86-64" ]; then
-              echo "::error::WRT_TARGET=x86 但架构段为 ${WRT_ARCH}（机型=${WRT_DEVICE:-空}）"
-              exit 1
-            fi
-            if [ "$WRT_TARGET" != "x86" ] && [ "$WRT_ARCH" != "aarch64" ]; then
-              echo "::error::WRT_TARGET=${WRT_TARGET} 但架构段为 ${WRT_ARCH}（机型=${WRT_DEVICE:-空}）"
-              exit 1
-            fi
-          fi
-          # Release 归组（Tag = <组名>-<YY.MM.DD>）：让 Releases 页面按分类归类，
-          # 同组同一天的全部机型产物汇聚到同一个 Release 里：
-          #   WRT_VARIANT 非空 → 按产品/变体组（NetWiz 家族统一归 NetWiz，
-          #     FM350 / 自用 各自独立成组，NetWiz 绝不与其插件分类交叉）
-          #   无变体但选了 MT 模式 → 按 MT5700 / MT5700M 成组
-          #   其余（无变体且未选 MT 模式）→ BASE 组
-          # Tag 日期只到天（TZ=UTC-8）：三个机型的定时 job 由同一次 Auto-Clean
-          # 触发、在同一天内执行，天级时间戳必然一致，因此跨 workflow 也能
-          # 共享同一 Tag —— softprops/action-gh-release 对已存在的 Tag 会把
-          # 产物追加进既有 Release，而不是另开一个。
-          if [ -n "${WRT_VARIANT:-}" ]; then
-            WRT_TAG_GROUP="$WRT_VARIANT"
-          elif [ -n "${MT_MODE:-}" ]; then
-            WRT_TAG_GROUP="$MT_MODE"
-          else
-            WRT_TAG_GROUP="BASE"
-          fi
-          echo "WRT_TAG_GROUP=$WRT_TAG_GROUP" >> $GITHUB_ENV
-          # Tag 与固件文件名共用同一份日期变量，不再各自取一次 date，
-          # 避免跨零点时「Tag 是今天、文件名是昨天」的错位。
-          echo "WRT_RELEASE_TAG=${WRT_TAG_GROUP}-${WRT_DATE_SHORT}" >> $GITHUB_ENV
-          echo "当前机型=${WRT_CONFIG} MT_MODE=${MT_MODE:-NONE} 变体=${WRT_VARIANT:-（无）} 归组=${WRT_TAG_GROUP} 编译日期=${WRT_DATE_SHORT} Tag=${WRT_TAG_GROUP}-${WRT_DATE_SHORT}"
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/init-build-vars.sh"
 
       - name: 拉取 OpenWrt 源码
         run: |
@@ -609,8 +247,8 @@ jobs:
         run: |
           cd ./wrt/package/
 
-          $GITHUB_WORKSPACE/Scripts/Packages.sh
-          $GITHUB_WORKSPACE/Scripts/Handles.sh
+          $GITHUB_WORKSPACE/Scripts/fetch-packages.sh
+          $GITHUB_WORKSPACE/Scripts/prepare-package-extras.sh
 
       # FM350 变体专属：拉取 luci-app-fm350 源码 + 准备 Rust 交叉编译目标。
       # 条件为 contains FM350，H5000M / AP3000M / X86 三套既有构建不执行本步骤。
@@ -626,7 +264,7 @@ jobs:
         run: |
           cd ./wrt/package/
 
-          $GITHUB_WORKSPACE/Scripts/Packages-FM350.sh
+          $GITHUB_WORKSPACE/Scripts/fetch-packages-fm350.sh
 
           # fm350d 的交叉编译由下方「预编译全部 Rust 后端」步骤统一处理
           # （官方 Rust SDK + CI 缓存产物）；本步骤只负责把包放进 package/，
@@ -653,7 +291,7 @@ jobs:
         run: |
           cd ./wrt/package/
 
-          $GITHUB_WORKSPACE/Scripts/Packages-NetWiz.sh
+          $GITHUB_WORKSPACE/Scripts/fetch-packages-netwiz.sh
 
           # luci.mk 可用性预检：上游 Makefile 用它触发出包与 i18n 拆分，
           # 缺失只会在编译中期报难懂的 make 错误，这里提前显式失败。
@@ -682,7 +320,7 @@ jobs:
         run: |
           cd ./wrt/package/
 
-          $GITHUB_WORKSPACE/Scripts/Packages-NetMonitor.sh
+          $GITHUB_WORKSPACE/Scripts/fetch-packages-netmonitor.sh
 
           # luci.mk 可用性预检：luci-app-netmonitor 的 Makefile 用它触发
           # 出包与 i18n 拆分，缺失只会在编译中期报难懂的 make 错误，这里
@@ -701,7 +339,7 @@ jobs:
       # 落到 env.WRT_TAYGEDO）。因此给 X86 / AP3000M / MT5700 等任何机型加
       # 这个插件都只需要动配置文件一行，不必改本工作流。
       #
-      # 取包脚本 Scripts/Packages-Taygedo.sh 负责三件事：
+      # 取包脚本 Scripts/fetch-packages-taygedo.sh 负责三件事：
       #   1. 从 monorepo 提取 openwrt/luci-app-taygedo 到 package/ 一级；
       #   2. 按包内 TAYGEDO_ARCHIVE 模板解析真实资产名，并在 Release 里
       #      做可达性探测 / 版本对齐（上游双形态拆分后必须取 *-openwrt.tar.gz，
@@ -721,7 +359,7 @@ jobs:
         run: |
           cd ./wrt/package/
 
-          $GITHUB_WORKSPACE/Scripts/Packages-Taygedo.sh
+          $GITHUB_WORKSPACE/Scripts/fetch-packages-taygedo.sh
 
       # luci-app-honk（eBPF 透明代理）：配置驱动导入，与机型名解耦。
       #
@@ -729,14 +367,14 @@ jobs:
       # CONFIG_PACKAGE_luci-app-honk=y（上一步「初始化构建变量」已把结果
       # 落到 env.WRT_HONK）。给其他配置加 honk 只需动配置文件一行。
       #
-      # 取包脚本 Scripts/Packages-Honk.sh 只做两件事：
+      # 取包脚本 Scripts/fetch-packages-honk.sh 只做两件事：
       #   1. 复制 honk 与 luci-app-honk 两个包到 package/，供 defconfig 选包；
       #   2. 清掉包内预编译 honk-core.bin / .stamp —— 该文件是上游 Release 的
       #      aarch64_generic 产物，Cortex-A53 上 apk 会拒装；导入阶段必须先清掉，
       #      等下方「预编译全部 Rust 后端」第 ⑤ 段用官方 Rust SDK 源码编译。
       #
       # Rust 工具链不在本步骤安装：与 fm350 / mt5700 / taygedo / AirPi 一致，
-      # 统一由 Scripts/Build-Honk-Prebuilt.sh 在 runner 侧准备 rustup + Zig +
+      # 统一由 Scripts/build-honk-prebuilt.sh 在 runner 侧准备 rustup + Zig +
       # bpf-linker，buildroot 只消费产物。
       #
       # 必须早于 defconfig：包未就位时 CONFIG_PACKAGE_honk=y 是孤立符号，
@@ -748,7 +386,7 @@ jobs:
         run: |
           cd ./wrt/package/
 
-          $GITHUB_WORKSPACE/Scripts/Packages-Honk.sh
+          $GITHUB_WORKSPACE/Scripts/fetch-packages-honk.sh
 
           LUCI_MK="$(pwd)/../feeds/luci/luci.mk"
           if [ ! -f "$LUCI_MK" ]; then
@@ -761,10 +399,10 @@ jobs:
       #
       # 触发条件只有一个 —— Config/$WRT_CONFIG.txt 里写了
       # CONFIG_PACKAGE_luci-app-daeuniverse=y（上一步「初始化构建变量」已把结果
-      # 落到 env.WRT_DAEU）。当前仅 H5000M-WIFI-YES-NETMONITOR 自用配置启用，
+      # 落到 env.WRT_DAEUNIVERSE）。当前仅 H5000M-WIFI-YES-NETMONITOR 自用配置启用，
       # 其余机型零影响。
       #
-      # 取包脚本 Scripts/Packages-Daeuniverse.sh 负责三件事：
+      # 取包脚本 Scripts/fetch-packages-daeuniverse.sh 负责三件事：
       #   1. 从上游取 dae / luci-app-daeuniverse 两个包（**不取 honk** ——
       #      本仓库另有 QiuSimons/luci-app-honk 的独立取包链，两个源都叫
       #      honk，同时导入必然撞名）；
@@ -777,18 +415,18 @@ jobs:
       #      的旧 core，Cortex-A53 上 apk 直接拒装。
       #
       # dae-core（Go + eBPF）不在本步骤编译：与 honk / fm350 / mt5700 一致，
-      # 由 Scripts/Build-Dae-Prebuilt.sh 在 runner 侧预编译（见「预编译 dae
+      # 由 Scripts/build-dae-prebuilt.sh 在 runner 侧预编译（见「预编译 dae
       # 后端」步骤），buildroot 只消费产物。
       #
       # 必须早于 defconfig：包未就位时 CONFIG_PACKAGE_dae=y 是孤立符号，
       # 会被连同依赖一起静默丢弃。也必须晚于「更新 feeds 软件源」——
       # luci-app-daeuniverse/Makefile 走 feeds/luci/luci.mk 编译框架。
       - name: 导入 luci-app-daeuniverse（配置驱动，可选）
-        if: env.WRT_DAEU == 'true'
+        if: env.WRT_DAEUNIVERSE == 'true'
         run: |
           cd ./wrt/package/
 
-          $GITHUB_WORKSPACE/Scripts/Packages-Daeuniverse.sh
+          $GITHUB_WORKSPACE/Scripts/fetch-packages-daeuniverse.sh
 
           LUCI_MK="$(pwd)/../feeds/luci/luci.mk"
           if [ ! -f "$LUCI_MK" ]; then
@@ -815,7 +453,7 @@ jobs:
         run: |
           cd ./wrt/package/
 
-          $GITHUB_WORKSPACE/Scripts/Packages-OnlineUpgrade.sh
+          $GITHUB_WORKSPACE/Scripts/fetch-packages-online-upgrade.sh
 
           LUCI_MK="$(pwd)/../feeds/luci/luci.mk"
           if [ ! -f "$LUCI_MK" ]; then
@@ -838,11 +476,11 @@ jobs:
           # 重复编译、仅改配置或插件时可大幅缩短耗时。
           echo "CONFIG_CCACHE=y" >> .config
 
-          $GITHUB_WORKSPACE/Scripts/Settings.sh
+          $GITHUB_WORKSPACE/Scripts/apply-build-settings.sh
 
           # MT 独立插件配置层：按 MT_MODE 叠加 MT5700 / MT5700M / 空（互斥）
           # 必须在 Settings.sh 之后、make defconfig 之前执行
-          $GITHUB_WORKSPACE/Scripts/ApplyMTMode.sh
+          $GITHUB_WORKSPACE/Scripts/apply-mt-mode.sh
 
           make defconfig
 
@@ -860,398 +498,41 @@ jobs:
         run: |
           cd ./wrt/
 
-          $GITHUB_WORKSPACE/Scripts/VerifyMTMode.sh
+          $GITHUB_WORKSPACE/Scripts/verify-mt-mode.sh
 
       # 防回归：包已就位 且 .config 已选中，缺任一都会变成
       # 「编译全绿、固件里却少一个 luci-app-fm350」这种最难查的失败。
       # 放在下载与编译之前，失配立刻红，不用等一两个小时才从产物里发现。
+      # 七段校验合并为一个带子命令的脚本：Scripts/ci/verify-package-selected.sh
+      # 各自保留原有的断言强度与报错文案，只是从内联 shell 抽到脚本里，
+      # 便于本地复现与单独调试。条件仍由配置驱动（配置文件自己声明）。
       - name: 校验 luci-app-fm350 已选中
         if: contains(env.WRT_CONFIG, 'FM350')
-        run: |
-          cd ./wrt/
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" fm350
 
-          if [ ! -d ./package/luci-app-fm350 ]; then
-            echo "::error::package/luci-app-fm350 不存在：Packages-FM350.sh 未执行或 clone 失败"
-            exit 1
-          fi
-
-          if ! grep -qx 'CONFIG_PACKAGE_luci-app-fm350=y' ./.config; then
-            echo "::error::.config 未选中 luci-app-fm350：包是否在 make defconfig 之前就位？"
-            grep -i 'fm350' ./.config || echo "（.config 中无任何 fm350 相关行）"
-            exit 1
-          fi
-
-          echo "luci-app-fm350 已就位且已被 .config 选中"
-
-      # 防回归：与上面 fm350 校验同源。NetWiz 多一项翻译包必须一起校验 ——
-      # 主包默认只带英文，luci-i18n-netwiz-zh-cn 未被选中时界面回退英文，
-      # 但编译照样全绿，属「能用但不对」的静默缺陷。
       - name: 校验 luci-app-netwiz 已选中
         if: contains(env.WRT_CONFIG, 'NETWIZ')
-        run: |
-          cd ./wrt/
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" netwiz
 
-          if [ ! -d ./package/luci-app-netwiz ]; then
-            echo "::error::package/luci-app-netwiz 不存在：Packages-NetWiz.sh 未执行或 clone 失败"
-            exit 1
-          fi
-
-          if ! grep -qx 'CONFIG_PACKAGE_luci-app-netwiz=y' ./.config; then
-            echo "::error::.config 未选中 luci-app-netwiz：包是否在 make defconfig 之前就位？"
-            grep -i 'netwiz' ./.config || echo "（.config 中无任何 netwiz 相关行）"
-            exit 1
-          fi
-
-          if ! grep -qx 'CONFIG_PACKAGE_luci-i18n-netwiz-zh-cn=y' ./.config; then
-            echo "::error::.config 未选中 luci-i18n-netwiz-zh-cn：中文界面将回退英文"
-            grep -i 'netwiz' ./.config || echo "（.config 中无任何 netwiz 相关行）"
-            exit 1
-          fi
-
-          # 组合变体一致性：配置名以 -MT5700M / -MT5700 结尾时，对应 MT 主包
-          # 必须已被 MT_MODE 驱动选中（MT 层不内嵌在配置文件里——ApplyMTMode
-          # 空模式会禁用全部 MT 包，Packages.sh 的 FOLD_MT5700M 也必须由
-          # MT_MODE=MT5700M 驱动）。若手动构建错配 MT_MODE（选了 NETWIZ-MT5700
-          # 却把 MT Mode 留空），这里立即拦截，避免产出名不副实的固件。
-          case "$WRT_CONFIG" in
-            *-MT5700M)
-              if ! grep -qx 'CONFIG_PACKAGE_luci-app-mt5700m=y' ./.config; then
-                echo "::error::配置 $WRT_CONFIG 要求 MT_MODE=MT5700M，但 .config 未选中 luci-app-mt5700m（手动构建时 MT Mode 是否错配？）"
-                grep -i 'mt5700' ./.config || echo "（.config 中无任何 mt5700 相关行）"
-                exit 1
-              fi
-              ;;
-            *-MT5700)
-              if ! grep -qx 'CONFIG_PACKAGE_luci-app-mt5700=y' ./.config; then
-                echo "::error::配置 $WRT_CONFIG 要求 MT_MODE=MT5700，但 .config 未选中 luci-app-mt5700（手动构建时 MT Mode 是否错配？）"
-                grep -i 'mt5700' ./.config || echo "（.config 中无任何 mt5700 相关行）"
-                exit 1
-              fi
-              ;;
-          esac
-
-          echo "luci-app-netwiz 及中文语言包已就位且已被 .config 选中"
-
-      # 防回归：与上面 netwiz 校验同源。两个自用插件都必须确认「包已就位 且
-      # .config 已选中」，缺任一都会变成「编译全绿、固件里却少了自用插件」
-      # 这种最难查的失败；放在下载与编译之前，失配立刻红。
-      # 另加 MT5700 一致性断言：自用配置固定使用 MT_MODE=MT5700 方案（MT 层
-      # 由 ApplyMTMode 叠加，不内嵌在配置文件里）。若手动构建错配 MT Mode
-      # （选了本配置却把 MT Mode 留空 / 选成 MT5700M），这里立即拦截，避免
-      # 产出缺少 MT5700 模组功能的名不副实固件。
       - name: 校验 luci-app-netmonitor 已选中
         if: contains(env.WRT_CONFIG, 'NETMONITOR')
-        run: |
-          cd ./wrt/
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" netmonitor
 
-          if [ ! -d ./package/luci-app-netmonitor ]; then
-            echo "::error::package/luci-app-netmonitor 不存在：Packages-NetMonitor.sh 未执行或 clone 失败"
-            exit 1
-          fi
-
-          if ! grep -qx 'CONFIG_PACKAGE_luci-app-netmonitor=y' ./.config; then
-            echo "::error::.config 未选中 luci-app-netmonitor：包是否在 make defconfig 之前就位？"
-            grep -i 'netmonitor' ./.config || echo "（.config 中无任何 netmonitor 相关行）"
-            exit 1
-          fi
-
-          if ! grep -qx 'CONFIG_PACKAGE_luci-app-mt5700=y' ./.config; then
-            echo "::error::配置 $WRT_CONFIG 固定使用 MT_MODE=MT5700，但 .config 未选中 luci-app-mt5700（手动构建时 MT Mode 是否错配？）"
-            grep -i 'mt5700' ./.config || echo "（.config 中无任何 mt5700 相关行）"
-            exit 1
-          fi
-
-          echo "luci-app-netmonitor 已就位且已被 .config 选中（MT5700 方案一致）"
-
-      # luci-app-taygedo 的选中校验：与导入步骤同样由配置驱动，任何机型
-      # 只要在 Config 里声明了该包就会走这里。三层断言分别覆盖三种真实
-      # 失败形态：
-      #   1. 包目录缺失 —— 取包脚本没跑 / clone 失败 / monorepo 布局变更；
-      #   2. .config 未选中 —— 包在 defconfig 之后才就位（或被依赖裁掉）；
-      #   3. 预编译二进制没进包 —— curl 404 被 Build/Prepare 吞掉，
-      #      「编译全绿但设备上没有 /usr/bin/taygedo-rs」。
       - name: 校验 luci-app-taygedo 已选中
         if: env.WRT_TAYGEDO == 'true'
-        run: |
-          cd ./wrt/
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" taygedo
 
-          if [ ! -d ./package/luci-app-taygedo ]; then
-            echo "::error::package/luci-app-taygedo 不存在：Packages-Taygedo.sh 未执行或 clone 失败"
-            exit 1
-          fi
-
-          if ! grep -qx 'CONFIG_PACKAGE_luci-app-taygedo=y' ./.config; then
-            echo "::error::.config 未选中 luci-app-taygedo：包是否在 make defconfig 之前就位？"
-            grep -i 'taygedo' ./.config || echo "（.config 中无任何 taygedo 相关行）"
-            exit 1
-          fi
-
-          # 两种模式的前置条件不同：源码模式看「Rust 工程是否就位且 Makefile
-          # 支持本地产物优先」，预编译模式看「Release 资产是否已落到 dl/」。
-          # 用 glob 而不是重算 triple，避免与脚本里的架构推导逻辑分叉。
-          if [ -f ./package/luci-app-taygedo/rust/Cargo.toml ]; then
-            if ! grep -q 'TAYGEDO_LOCAL_BIN' ./package/luci-app-taygedo/Makefile; then
-              echo "::error::包 Makefile 未声明 TAYGEDO_LOCAL_BIN：本地产物会被忽略，源码编译白做"
-              exit 1
-            fi
-            echo "luci-app-taygedo 已就位、已被 .config 选中，Rust 工程在 rust/ 就绪（源码编译模式）"
-          else
-            # 后缀必须是 -openwrt：无后缀那份是自带 WebUI 的通用版，取错等于
-            # 把已从 OpenWrt 产物里移除的 WebUI 又塞回路由器。
-            TG_ASSET=$(ls ./dl/taygedo-rs-*-openwrt.tar.gz 2>/dev/null | head -n1 || true)
-            if [ -z "$TG_ASSET" ]; then
-              echo "::error::dl/ 中没有 taygedo-rs-*-openwrt.tar.gz：预编译二进制未就位，固件会缺少 /usr/bin/taygedo-rs"
-              ls -l ./dl/ 2>/dev/null | grep -i taygedo || echo "（dl/ 中无任何 taygedo 相关文件）"
-              exit 1
-            fi
-            echo "luci-app-taygedo 已就位、已被 .config 选中，预编译资产 $(basename "$TG_ASSET") 在 dl/ 就绪（预编译模式）"
-          fi
-
-      # 防回归：honk 改为源码编译后，仍有四个静默失败形态：
-      #   1. 包目录缺失 —— Packages-Honk.sh 没跑 / clone 失败；
-      #   2. .config 未选中 —— 包在 defconfig 之后才就位，或被依赖裁掉；
-      #   3. 预编译 core 混入 —— files/honk-core.bin 存在会让
-      #      build_honk_core.sh --if-needed 直接跳过 Build/Compile，
-      #      最终 apk 里的 core 仍是上游 aarch64_generic，Cortex-A53 上
-      #      apk 拒装 / 运行架构不符；
-      #   4. BTF 被 REDUCED 挤掉 —— 启动时报找不到 /sys/kernel/btf/vmlinux。
-      # 工具链由 Packages-Honk.sh 在导入步骤安装并写入 GITHUB_PATH；
-      # TEST 模式不编译，跳过工具链命令检查。
       - name: 校验 honk 已选中且源码编译前置 / 内核 BTF 就绪
         if: env.WRT_HONK == 'true'
-        run: |
-          cd ./wrt/
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" honk
 
-          if [ ! -d ./package/honk ]; then
-            echo "::error::package/honk 不存在：Packages-Honk.sh 未执行或 clone 失败"
-            exit 1
-          fi
-          if [ ! -d ./package/luci-app-honk ]; then
-            echo "::error::package/luci-app-honk 不存在：Packages-Honk.sh 未执行或 clone 失败"
-            exit 1
-          fi
-          if [ ! -x ./package/honk/build_honk_core.sh ]; then
-            echo "::error::package/honk/build_honk_core.sh 缺失或不可执行：Build-Honk-Prebuilt.sh 的源码编译入口失效"
-            exit 1
-          fi
-          if [ ! -f ./package/honk/honk_toolchain.sh ]; then
-            echo "::error::package/honk/honk_toolchain.sh 缺失：无法解析 Zig / bpf-linker pins"
-            exit 1
-          fi
-          if [ -e ./package/honk/files/honk-core.bin ]; then
-            echo "::error::package/honk/files/honk-core.bin 不应存在：导入阶段必须清掉上游预编译 core，产物只能由 Build-Honk-Prebuilt.sh 生成"
-            exit 1
-          fi
-          if [ -e ./package/honk/files/honk-core.bin.stamp ]; then
-            echo "::error::honk-core.bin.stamp 不应存在：必须由 Build-Honk-Prebuilt.sh 重新生成"
-            exit 1
-          fi
-          if ! grep -q -- '--if-needed' ./package/honk/Makefile; then
-            echo "::error::honk/Makefile 的 Build/Compile 未调用 build_honk_core.sh：无法消费 CI 产物"
-            exit 1
-          fi
-          if grep -q 'rust/host' ./package/honk/Makefile; then
-            echo "::error::honk 不应依赖 OpenWrt 的 rust/host SDK：Rust 必须用 rustup（Rust SDK）编译"
-            exit 1
-          fi
-
-          for SYM in \
-            CONFIG_PACKAGE_honk \
-            CONFIG_PACKAGE_luci-app-honk \
-            CONFIG_PACKAGE_luci-i18n-honk-zh-cn \
-            CONFIG_HONK_USE_KERNEL_BTF \
-            CONFIG_KERNEL_DEBUG_INFO \
-            CONFIG_KERNEL_DEBUG_INFO_BTF; do
-            if ! grep -qx "${SYM}=y" ./.config; then
-              echo "::error::.config 缺少 ${SYM}=y（包未就位 / 配置被依赖裁掉 / BTF 被 KERNEL_DEBUG_INFO_REDUCED 挤掉？）"
-              grep -i 'honk\|DEBUG_INFO' ./.config || echo "（.config 中无任何 honk / DEBUG_INFO 相关行）"
-              exit 1
-            fi
-          done
-
-          if grep -qx 'CONFIG_KERNEL_DEBUG_INFO_REDUCED=y' ./.config; then
-            echo "::error::CONFIG_KERNEL_DEBUG_INFO_REDUCED=y 与 BTF 互斥：请确认配置层写了 '# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set'"
-            exit 1
-          fi
-          if grep -qx 'CONFIG_HONK_USE_VMLINUX_BTF=y' ./.config; then
-            echo "::error::CONFIG_HONK_USE_VMLINUX_BTF=y：目标源码树没有 vmlinux-btf 包，必须选内核 BTF"
-            exit 1
-          fi
-
-          echo "honk 已选中；build_honk_core.sh / honk_toolchain.sh 就位；无预编译 core；内核 BTF 已启用"
-
-      # 防回归：luci-app-daeuniverse / dae 的选中校验，与上面 taygedo / honk 同源。
-      # 覆盖五类真实失败形态，任一命中都在下载与编译之前立刻红，不用等一两个小时
-      # 才从产物里发现：
-      #   1. 包目录缺失 —— Packages-Daeuniverse.sh 没跑 / clone 失败；
-      #   2. .config 未选中 —— 包在 defconfig 之后才就位，或被依赖裁掉；
-      #   3. BTF choice 落到 vmlinux-btf 分支 —— immortalwrt 主树与 packages feed
-      #      都没有 vmlinux-btf 包，一旦 KERNEL_DEBUG_INFO_BTF 被
-      #      KERNEL_DEBUG_INFO_REDUCED 挤掉，dae 会因依赖不存在的包被静默丢弃；
-      #   4. 内核 eBPF 前提缺失 —— CGROUP_BPF / BPF_EVENTS / KPROBES 任一没开，
-      #      编译照样全绿，但设备上 dae 一启动就失败；
-      #   5. 预编译产物缺失 —— dae.bin 由「预编译 dae 后端」产出，不在这里断言
-      #      （那一步自己会校验落点），这里只断言包骨架与配置。
       - name: 校验 luci-app-daeuniverse 已选中且 BTF / eBPF 前提就绪
-        if: env.WRT_DAEU == 'true'
-        run: |
-          cd ./wrt/
+        if: env.WRT_DAEUNIVERSE == 'true'
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" daeuniverse
 
-          if [ ! -d ./package/dae ]; then
-            echo "::error::package/dae 不存在：Packages-Daeuniverse.sh 未执行或 clone 失败"
-            exit 1
-          fi
-          if [ ! -d ./package/luci-app-daeuniverse ]; then
-            echo "::error::package/luci-app-daeuniverse 不存在：Packages-Daeuniverse.sh 未执行或 clone 失败"
-            exit 1
-          fi
-          if [ ! -x ./package/dae/build_dae_core.sh ]; then
-            echo "::error::package/dae/build_dae_core.sh 缺失或不可执行：Build-Dae-Prebuilt.sh 的预编译入口失效"
-            exit 1
-          fi
-
-          # feed 侧的同名 dae 必须已被剔除，否则 scan 阶段两个 dae 随机取其一
-          if [ -e ./feeds/packages/net/dae ]; then
-            echo "::error::feeds/packages/net/dae 仍存在：与 package/dae 同名冲突，OpenWrt 会随机取其一"
-            exit 1
-          fi
-
-          for SYM in \
-            CONFIG_PACKAGE_luci-app-daeuniverse \
-            CONFIG_PACKAGE_luci-i18n-daeuniverse-zh-cn \
-            CONFIG_DAEU_WITH_DAE \
-            CONFIG_PACKAGE_dae \
-            CONFIG_PACKAGE_kmod-sched-core \
-            CONFIG_PACKAGE_kmod-sched-bpf \
-            CONFIG_PACKAGE_kmod-veth \
-            CONFIG_PACKAGE_v2ray-geoip \
-            CONFIG_PACKAGE_v2ray-geosite \
-            CONFIG_PACKAGE_unzip \
-            CONFIG_KERNEL_DEBUG_INFO \
-            CONFIG_KERNEL_DEBUG_INFO_BTF \
-            CONFIG_KERNEL_BPF_EVENTS \
-            CONFIG_KERNEL_KPROBES \
-            CONFIG_KERNEL_CGROUP_BPF; do
-            if ! grep -qx "${SYM}=y" ./.config; then
-              echo "::error::.config 缺少 ${SYM}=y（包未就位 / 配置被依赖裁掉 / BTF 被 REDUCED 挤掉？）"
-              grep -i 'dae\|DEBUG_INFO\|BPF\|KPROBE' ./.config || echo "（.config 中无任何 dae / DEBUG_INFO / BPF 相关行）"
-              exit 1
-            fi
-          done
-          #
-          # 刻意不断言 KERNEL_KPROBE_EVENTS / KERNEL_DEBUG_INFO_BTF_MODULES：
-          # 这两个在 Kconfig 里没有 prompt（分别是 `default y if KERNEL_KPROBES`
-          # 与 `def_bool y` + depends on BTF），由上面已断言的 KPROBES / BTF 自动
-          # 推导为 y，不需要也不应该手写进 .config。
-
-          # BTF 与 REDUCED 互斥：KERNEL_DEBUG_INFO_BTF 的 Kconfig 是
-          #   depends on KERNEL_DEBUG_INFO && !KERNEL_DEBUG_INFO_REDUCED
-          if grep -qx 'CONFIG_KERNEL_DEBUG_INFO_REDUCED=y' ./.config; then
-            echo "::error::CONFIG_KERNEL_DEBUG_INFO_REDUCED=y 与 BTF 互斥：dae 的 CO-RE 将无法工作，请确认配置层写了 '# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set'"
-            exit 1
-          fi
-
-          # BTF choice 必须落在内核 BTF：落到 vmlinux-btf 会依赖一个不存在的包
-          if grep -qx 'CONFIG_DAE_USE_VMLINUX_BTF=y' ./.config; then
-            echo "::error::CONFIG_DAE_USE_VMLINUX_BTF=y：immortalwrt 主树与 packages feed 都没有 vmlinux-btf 包，dae 会被静默丢弃；必须选内核 BTF"
-            exit 1
-          fi
-
-          # honk 侧必须确实关掉：DAEU_WITH_HONK 留着 y 会给未导入的 honk 包加依赖
-          if grep -qx 'CONFIG_DAEU_WITH_HONK=y' ./.config; then
-            echo "::error::CONFIG_DAEU_WITH_HONK=y：luci-app-daeuniverse 会依赖未导入的 honk 包，apk 解析失败"
-            exit 1
-          fi
-          if [ -d ./package/honk ]; then
-            echo "::warning::package/honk 存在：daeuniverse 的 honk 与本仓库既有 honk 链可能撞名，请确认只有一路被导入"
-          fi
-
-          echo "luci-app-daeuniverse + dae 已就位且已被 .config 选中；内核 BTF / eBPF 前提齐备；BTF choice 落在内核 BTF"
-
-      # 防回归：luci-app-online-upgrade 全机型内置，因此本校验无 if 条件。
-      # 四层断言对应四类真实失败形态：
-      #   1. 包目录缺失 —— 导入步骤没跑 / clone 失败；
-      #   2. .config 未选中 —— 包在 defconfig 之后才就位，符号被静默丢弃；
-      #   3. Makefile 安装段路径变了 —— 预编译产物落点会失效（源码在
-      #      Build/Compile 为空，二进制完全依赖外部预置）；
-      #   4. 预设与机型不匹配 —— 例如 H5000M 的资产正则跑到 X86 固件里，
-      #      表现为设备上「检查更新一直找不到资产」，编译却全绿。
-      # 二进制本体由「预编译 Rust 后端」④ 产出，那一步已有架构核验，不在此重复。
+      # 全机型内置，因此本步骤无 if 条件
       - name: 校验 luci-app-online-upgrade 已选中且预设有对应机型
-        run: |
-          cd ./wrt/
-
-          if [ ! -d ./package/luci-app-online-upgrade ]; then
-            echo "::error::package/luci-app-online-upgrade 不存在：Packages-OnlineUpgrade.sh 未执行或 clone 失败"
-            exit 1
-          fi
-
-          if ! grep -qx 'CONFIG_PACKAGE_luci-app-online-upgrade=y' ./.config; then
-            echo "::error::.config 未选中 luci-app-online-upgrade：包是否在 make defconfig 之前就位？"
-            grep -i 'online-upgrade' ./.config || echo "（.config 中无任何 online-upgrade 相关行）"
-            exit 1
-          fi
-
-          if ! grep -q './root/usr/bin/online-upgrade' ./package/luci-app-online-upgrade/Makefile; then
-            echo "::error::包 Makefile 的安装段不再读取 ./root/usr/bin/online-upgrade，预编译产物落点需同步调整"
-            exit 1
-          fi
-
-          PRESET=./files/etc/config/online-upgrade
-          if [ ! -f "$PRESET" ]; then
-            echo "::error::$PRESET 不存在：Scripts/OnlineUpgradePreset.sh 未执行"
-            exit 1
-          fi
-
-          # 设备前缀必须与本次构建产物一致（WRT_DEVICE 由 WRT_CONFIG 推导）
-          if ! grep -qF "option firmware_pattern '^${WRT_DEVICE}-" "$PRESET"; then
-            echo "::error::$PRESET 的 firmware_pattern 与本机型 ${WRT_DEVICE} 不匹配"
-            grep 'firmware_pattern' "$PRESET" || true
-            exit 1
-          fi
-
-          # v2.7 统一规则：tag 固定 latest，归组过滤放到独立的 tag_rule 选项。
-          if ! grep -qF "option tag 'latest'" "$PRESET"; then
-            echo "::error::$PRESET 的 tag 不是 latest（应为独立 tag_rule 承载归组过滤）"
-            grep 'option tag' "$PRESET" || true
-            exit 1
-          fi
-          if ! grep -qF "option tag_rule '^${WRT_TAG_GROUP}-'" "$PRESET"; then
-            echo "::error::$PRESET 的 tag_rule 与本次构建归组 ${WRT_TAG_GROUP} 不匹配"
-            grep 'option tag_rule' "$PRESET" || true
-            exit 1
-          fi
-
-          # 架构段一致性：firmware_pattern 中必须包含本次 WRT_ARCH，
-          # 杜绝「声明 x86-64 却产出 aarch64」导致设备端架构冲突拒绝升级。
-          if ! grep -qF "option firmware_pattern '^${WRT_DEVICE}-" "$PRESET" \
-             || ! grep -q -- "-${WRT_ARCH}-" "$PRESET"; then
-            echo "::error::$PRESET 的 firmware_pattern 缺少架构段 ${WRT_ARCH}（WRT_DEVICE=${WRT_DEVICE}）"
-            grep 'firmware_pattern' "$PRESET" || true
-            exit 1
-          fi
-
-          # 固件版本标记必须在编译前落盘：插件靠它拿到强依据，
-          # 内容与本次 WRT_DATE_SHORT（YY.MM.DD）一致，随固件刷新。
-          FW_MARKER=./files/etc/online-upgrade/firmware-version
-          if [ ! -f "$FW_MARKER" ]; then
-            echo "::error::$FW_MARKER 不存在：在线升级预设脚本未注入固件版本标记"
-            exit 1
-          fi
-          # 结构化标记：五个字段齐全且 VERSION 等于本次编译日期。
-          for KEY in DEVICE ARCH BUILD_TIME BUILD_SEQ VERSION; do
-            grep -qE "^${KEY}='[^']+'$" "$FW_MARKER" || {
-              echo "::error::$FW_MARKER 缺少字段 $KEY：$(cat "$FW_MARKER")"
-              exit 1
-            }
-          done
-          if ! grep -qFx "VERSION='${WRT_DATE_SHORT}'" "$FW_MARKER"; then
-            echo "::error::$FW_MARKER 的 VERSION 与本次编译日期 $WRT_DATE_SHORT 不一致"
-            cat "$FW_MARKER"
-            exit 1
-          fi
-
-          echo "luci-app-online-upgrade 已就位、已被 .config 选中，升级预设匹配机型 ${WRT_DEVICE} / 归组 ${WRT_TAG_GROUP} / 架构 ${WRT_ARCH}；固件版本标记 $WRT_DATE_SHORT 已注入"
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" online-upgrade
 
       - name: 预下载源码包
         if: env.WRT_TEST != 'true'
@@ -1290,10 +571,10 @@ jobs:
           # 官方 immortalwrt/immortalwrt:master 在 2026-11-14 的 Merge Official
           # Source 里把 firewall4 源码包升到 2026-11-08~3722eadc，但随源码带的
           # fullcone 补丁仍针对 2026-10-29：新版 root/etc/config/firewall 删掉了
-          # 两行注释，而该 hunk 是纯新增（无删除行），PatchRebase 的「删除行唯一
+          # 两行注释，而该 hunk 是纯新增（无删除行），rebase-patches 的「删除行唯一
           # 锚点」无法定位，预检会直接 Hunk #1 FAILED 并中断 X86 全部构建。
           # 这里用已同步上下文的同名补丁覆盖；条件绑定源码版本，上游再次升级
-          # 或自行刷新补丁后自动让位，后续漂移仍由 PatchRebase 兜底。
+          # 或自行刷新补丁后自动让位，后续漂移仍由 rebase-patches 兜底。
           if [ "${WRT_SOURCE}" = "immortalwrt/immortalwrt" ] && \
              grep -q '^PKG_SOURCE_VERSION:=3722eadc088c3ab81389596ca9796112b436583a' \
                ./wrt/package/network/config/firewall4/Makefile; then
@@ -1301,7 +582,7 @@ jobs:
                ./wrt/package/network/config/firewall4/patches/001-firewall4-add-support-for-fullcone-nat.patch
             echo "已覆盖适配 firewall4 2026-11-08~3722eadc 的 fullcone 补丁"
           fi
-          python3 "$GITHUB_WORKSPACE/Scripts/PatchRebase.py" \
+          python3 "$GITHUB_WORKSPACE/Scripts/rebase-patches.py" \
             --wrt ./wrt --package package/network/config/firewall4
 
       # ── Rust 后端统一预编译（官方 Rust SDK，buildroot 外交叉编译）──────────
@@ -1337,7 +618,7 @@ jobs:
               cat ./wrt/package/honk/Makefile \
                   ./wrt/package/honk/build_honk_core.sh \
                   ./wrt/package/honk/honk_toolchain.sh 2>/dev/null
-              cat "$GITHUB_WORKSPACE/Scripts/Build-Honk-Prebuilt.sh" 2>/dev/null
+              cat "$GITHUB_WORKSPACE/Scripts/build-honk-prebuilt.sh" 2>/dev/null
             } | sha1sum | cut -d' ' -f1
           )"
           echo "RUST_DEPS_HASH=${H:-none}" >> "$GITHUB_ENV"
@@ -1360,88 +641,7 @@ jobs:
 
       - name: 预编译全部 Rust 后端（官方 Rust SDK 交叉编译）
         if: env.WRT_TEST != 'true'
-        run: |
-          cd ./wrt/
-
-          # 缓存恢复会带回上一轮的清单（其中可能含别的架构/变体条目），
-          # 本轮清单只应反映本轮实际产物，先清空再让脚本逐包追加。
-          : > ./.rust-build/BUILD-INDEX
-
-          SCRIPT="$GITHUB_WORKSPACE/Scripts/Build-Rust-Prebuilt.sh"
-          RC=0
-
-          # ① luci-app-mt5700（MT5700 方案：mt5700d，含 rustls/ring）
-          if [ -f ./package/luci-app-mt5700/src/rust/Cargo.toml ] \
-            && grep -qx 'CONFIG_PACKAGE_luci-app-mt5700=y' ./.config; then
-            echo "::group::① luci-app-mt5700（mt5700d）"
-            bash "$SCRIPT" ./package/luci-app-mt5700 src/rust mt5700d || RC=1
-            echo "::endgroup::"
-          fi
-
-          # ② luci-app-h5000m-fancontrol（零依赖 crate，静态 musl）
-          if [ -f ./package/luci-app-h5000m-fancontrol/src/Cargo.toml ] \
-            && grep -qx 'CONFIG_PACKAGE_luci-app-h5000m-fancontrol=y' ./.config; then
-            echo "::group::② luci-app-h5000m-fancontrol"
-            bash "$SCRIPT" ./package/luci-app-h5000m-fancontrol src h5000m-fancontrol --offline || RC=1
-            echo "::endgroup::"
-          fi
-
-          # ③ luci-app-fm350（fm350d，FM350 / NetWiz-FM350 变体）
-          if [ -f ./package/luci-app-fm350/rust/Cargo.toml ] \
-            && grep -qx 'CONFIG_PACKAGE_luci-app-fm350=y' ./.config; then
-            echo "::group::③ luci-app-fm350（fm350d）"
-            bash "$SCRIPT" ./package/luci-app-fm350 rust fm350d || RC=1
-            echo "::endgroup::"
-          fi
-
-          # ④ luci-app-online-upgrade（在线升级后端，全机型）
-          #
-          # 与上面三个包不同：上游 Makefile 的 Build/Prepare 与 Build/Compile
-          # 都是空实现，安装段直接 INSTALL_BIN ./root/usr/bin/online-upgrade。
-          # 即二进制必须由外部预置，buildroot 不会替我们编译。因此这里用
-          # RUST_NO_INJECT=1（不改上游 Makefile，避免下次换上游版本时注入块漂移），
-          # 并把产物直接落到安装段读取的路径。
-          #
-          # 包内 rust/ 依赖 ring（rustls），必须用 OpenWrt 的 musl 交叉链接器，
-          # 因此必须放在工具链就绪之后 —— 当前位置满足（①②③ 已拉通同一链路）。
-          # 失败不在此静默：RC=1 会让本步骤红掉，避免带着缺二进制的包继续编译，
-          # 到安装阶段才报「online-upgrade: No such file」。
-          if [ -f ./package/luci-app-online-upgrade/rust/Cargo.toml ] \
-            && grep -qx 'CONFIG_PACKAGE_luci-app-online-upgrade=y' ./.config; then
-            echo "::group::④ luci-app-online-upgrade（online-upgrade）"
-            RUST_NO_INJECT=1 \
-              RUST_OUT_BIN="$(pwd)/package/luci-app-online-upgrade/root/usr/bin/online-upgrade" \
-              bash "$SCRIPT" ./package/luci-app-online-upgrade rust online-upgrade || RC=1
-            # 落点复核：脚本成功但文件不在预期位置（例如上传/复制被跳过）时，
-            # 安装阶段才会报「online-upgrade: No such file」，这里先拦。
-            if [ ! -s ./package/luci-app-online-upgrade/root/usr/bin/online-upgrade ]; then
-              echo "::error::预编译产物未落到 package/luci-app-online-upgrade/root/usr/bin/online-upgrade"
-              RC=1
-            fi
-            echo "::endgroup::"
-          fi
-
-          # ⑤ honk（eBPF + Rust；H5000M 是 Cortex-A53，必须源码编译而不是
-          #    上游 aarch64_generic 预编译包）
-          #
-          # 与上面四个 Rust 后端同一链路：runner 侧 rustup 官方 SDK 交叉编译，
-          # 产物落到 package/honk/files/honk-core.bin + .stamp；buildroot 的
-          # Build/Compile 看到同 target 的 stamp 直接跳过，不会调 OpenWrt
-          # rust/host，也不会在 build_dir 里冷编 cargo。
-          if [ -f ./package/honk/build_honk_core.sh ] \
-            && grep -qx 'CONFIG_PACKAGE_honk=y' ./.config; then
-            echo "::group::⑤ honk（honk-core）"
-            bash "$GITHUB_WORKSPACE/Scripts/Build-Honk-Prebuilt.sh" || RC=1
-            if [ ! -s ./package/honk/files/honk-core.bin ]; then
-              echo "::error::honk-core.bin 未生成：Build-Honk-Prebuilt.sh 未产出"
-              RC=1
-            fi
-            echo "::endgroup::"
-          fi
-
-          echo "==== 本轮 Rust 预编译清单 ===="
-          cat ./.rust-build/BUILD-INDEX 2>/dev/null || echo "（本变体无 Rust 插件）"
-          exit $RC
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/prebuild-rust-backends.sh"
 
       # 关键改动 3：AP3000M 跳过 rust/host 源码构建
       #   luci-app-airpi-fancontrol 的守护进程 airpi-fanctl 是 Rust 写的，
@@ -1477,7 +677,7 @@ jobs:
             echo "使用交叉链接器: $LINKER"
 
             if ! command -v rustup >/dev/null 2>&1; then
-              bash "$GITHUB_WORKSPACE/Scripts/Install-Rustup.sh"
+              bash "$GITHUB_WORKSPACE/Scripts/install-rustup.sh"
             fi
             export PATH="$HOME/.cargo/bin:$PATH"
             rustup target add aarch64-unknown-linux-musl
@@ -1494,7 +694,7 @@ jobs:
             mkdir -p "$PREBUILT_DIR"
             cp -f "$BIN" "$PREBUILT_DIR/airpi-fanctl"
 
-            python3 "$GITHUB_WORKSPACE/Scripts/inject_airpi_prebuilt.py" "$PKG_DIR/Makefile"
+            python3 "$GITHUB_WORKSPACE/Scripts/inject-airpi-prebuilt.py" "$PKG_DIR/Makefile"
           )
           RC=$?
           set -e
@@ -1532,12 +732,12 @@ jobs:
         run: |
           cd ./wrt/
 
-          if [ ! -f "$GITHUB_WORKSPACE/Scripts/Build-Taygedo.sh" ]; then
-            echo "::error::Scripts/Build-Taygedo.sh 缺失：源码编译模式无法执行"
+          if [ ! -f "$GITHUB_WORKSPACE/Scripts/build-taygedo.sh" ]; then
+            echo "::error::Scripts/build-taygedo.sh 缺失：源码编译模式无法执行"
             exit 1
           fi
 
-          $GITHUB_WORKSPACE/Scripts/Build-Taygedo.sh ./package/luci-app-taygedo
+          $GITHUB_WORKSPACE/Scripts/build-taygedo.sh ./package/luci-app-taygedo
 
           # 二次确认：脚本退出码为 0 但产物缺失同样视为失败，避免「编译全绿、
           # 固件里没有 taygedo-rs」的静默降级。
@@ -1579,104 +779,7 @@ jobs:
       - name: 预检 Go 工具链（PPA 失效时兜底安装）
         if: env.WRT_TEST != 'true'
         timeout-minutes: 20
-        run: |
-          cd ./wrt/
-
-          # 期望版本从 feeds 的 golang1.27 读取，跟随上游锁定的版本，不写死
-          GO_MK=feeds/packages/lang/golang/golang1.27/Makefile
-          GO_MM="$(sed -n 's/^GO_VERSION_MAJOR_MINOR:=//p' "$GO_MK" 2>/dev/null | head -n1 || true)"
-          GO_PATCH="$(sed -n 's/^GO_VERSION_PATCH:=//p' "$GO_MK" 2>/dev/null | head -n1 || true)"
-          GO_MM="${GO_MM:-1.27}"
-          GO_ROOT="/usr/lib/go-$GO_MM"
-
-          if "$GO_ROOT/bin/go" version >/dev/null 2>&1; then
-            echo "系统 Go 可用：$("$GO_ROOT/bin/go" version)"
-          else
-            echo "系统 Go 不可用（$GO_ROOT/bin/go 缺失或不可执行），改用官方 tarball 兜底安装"
-            # 清掉上游脚本遗留的悬空软链，否则 `command -v go` 会误报可用
-            sudo rm -f /usr/bin/go /usr/bin/gofmt
-
-            VER="go$GO_MM${GO_PATCH:+.$GO_PATCH}"
-            if [ -z "$GO_PATCH" ]; then
-              # 上游未写 patch（或写的是 RC）时，退到 go.dev 的当前版本号；
-              # 宿主 Go 只需可执行（既当 go 又当 external bootstrap），
-              # 不要求和 feeds 的补丁号严格一致。
-              VER="$(curl -fsSL --retry 3 --max-time 60 'https://go.dev/VERSION?m=text' 2>/dev/null | head -n1 || true)"
-              VER="${VER:-go$GO_MM}"
-            fi
-            echo "兜底目标版本：$VER"
-            URLS=(
-              "https://go.dev/dl/$VER.linux-amd64.tar.gz"
-              "https://golang.google.cn/dl/$VER.linux-amd64.tar.gz"
-              "https://mirrors.nju.edu.cn/golang/$VER.linux-amd64.tar.gz"
-              "https://mirrors.ustc.edu.cn/golang/$VER.linux-amd64.tar.gz"
-              "https://mirrors.aliyun.com/golang/$VER.linux-amd64.tar.gz"
-            )
-            TARBALL=/tmp/go-fallback.tgz
-            FETCHED=0
-            for url in "${URLS[@]}"; do
-              echo "尝试下载：$url"
-              rm -f "$TARBALL"
-              # 单镜像 180s（75MB 左右，1MB/s 也能下完），5 个镜像最坏 15 分钟，
-              # 留在本步骤 20 分钟上限之内，失败时给出 ::error:: 而不是被超时截断
-              if curl -fsSL --retry 3 --retry-all-errors \
-                   --connect-timeout 20 --max-time 180 -o "$TARBALL" "$url"; then
-                FETCHED=1
-                break
-              fi
-            done
-            if [ "$FETCHED" != 1 ]; then
-              echo "::error::$VER 官方 tarball 全部镜像下载失败，Go 兜底安装失败"
-              exit 1
-            fi
-
-            # 落点与上游 init 脚本保持一致（/usr/lib/go-<major.minor>），
-            # 这样它既是宿主的 go，也能当 OpenWrt golang1.27 的 external bootstrap
-            gzip -t "$TARBALL"
-            # /usr/lib 下的旧目录属于 root，必须 sudo 清；/tmp 下是 tar 解出的
-            # root 属主文件，同样用 sudo 收尾，避免权限不足让步骤红掉
-            sudo rm -rf /tmp/go-fallback "$GO_ROOT"
-            mkdir -p /tmp/go-fallback
-            sudo tar -C /tmp/go-fallback -xzf "$TARBALL"
-            sudo mv /tmp/go-fallback/go "$GO_ROOT"
-            sudo ln -sfn "$GO_ROOT/bin/go" /usr/bin/go
-            sudo ln -sfn "$GO_ROOT/bin/gofmt" /usr/bin/gofmt
-            sudo rm -rf /tmp/go-fallback "$TARBALL"
-
-            if ! "$GO_ROOT/bin/go" version >/dev/null 2>&1; then
-              echo "::error::$VER 解包后仍无法执行，Go 兜底安装失败"
-              ls -l "$GO_ROOT/bin" || true
-              exit 1
-            fi
-            echo "已从官方 tarball 安装 Go：$("$GO_ROOT/bin/go" version)"
-          fi
-
-          # 缓存里可能残留一个「目录在、go 跑不起来」的 hostpkg Go，它会排在
-          # PATH 最前面从而盖住系统 Go。这种情况直接删掉坏目录，让 PATH 回退
-          # 到 /usr/bin/go；stamp 保留，避免又去源码编译一遍 Go。
-          HOSTPKG_GO="$PWD/staging_dir/hostpkg/lib/go-$GO_MM"
-          if [ -e "$HOSTPKG_GO" ] && ! "$HOSTPKG_GO/bin/go" version >/dev/null 2>&1; then
-            echo "::warning::hostpkg Go（$HOSTPKG_GO）不可执行，判定为缓存残留，清理后回退系统 Go"
-            rm -rf "$HOSTPKG_GO"
-          fi
-
-          # 硬校验：只有 .config 真的选中了 Go 依赖包时才要求 Go 可用，
-          # 避免纯 C 机型因为宿主没 Go 而误判失败
-          NEED_GO=0
-          if grep -qE '^CONFIG_PACKAGE_(golang|golang[0-9.]+|dockerd|docker|containerd|runc|docker-compose|luci-app-dockerman)=' ./.config; then
-            NEED_GO=1
-          fi
-
-          if [ "$NEED_GO" = 1 ]; then
-            if ! go version >/dev/null 2>&1; then
-              echo "::error::.config 选中了依赖 Go 的包，但 PATH 里的 go 无法执行；长期依赖 longsleep PPA，请检查上方兜底安装日志"
-              go version || true
-              exit 1
-            fi
-            echo "本机型需要 Go，已就绪：$(go version)"
-          else
-            echo ".config 未选中 Go 依赖包，跳过 Go 硬校验"
-          fi
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/ensure-go-toolchain.sh"
 
       # dae 的独立缓存：dae 源码（钉死 commit + 两个 dae_bpf_headers 子模块）+
       # 预编译产物 dae.bin。
@@ -1688,16 +791,16 @@ jobs:
       #
       # key 绑定 dae/Makefile 全文（含 DAE_SRC_URL / DAE_SRC_VERSION）：上游
       # 升 dae 版本时 key 自动变化，不会复用旧 commit 的源码或旧产物。
-      # 命中与否都安全 —— Build-Dae-Prebuilt.sh 内部还会复核源码 HEAD 与
+      # 命中与否都安全 —— build-dae-prebuilt.sh 内部还会复核源码 HEAD 与
       # stamp，不匹配就重新拉取 / 重编。
       - name: 计算 dae 缓存键
-        if: env.WRT_DAEU == 'true' && env.WRT_TEST != 'true'
+        if: env.WRT_DAEUNIVERSE == 'true' && env.WRT_TEST != 'true'
         run: |
           H="$(
             {
               cat ./wrt/package/dae/Makefile 2>/dev/null
               cat ./wrt/package/dae/build_dae_core.sh 2>/dev/null
-              cat "$GITHUB_WORKSPACE/Scripts/Build-Dae-Prebuilt.sh" 2>/dev/null
+              cat "$GITHUB_WORKSPACE/Scripts/build-dae-prebuilt.sh" 2>/dev/null
             } | sha1sum | cut -d' ' -f1
           )"
           echo "DAE_DEPS_HASH=${H:-none}" >> "$GITHUB_ENV"
@@ -1705,7 +808,7 @@ jobs:
 
       - name: 恢复缓存（dae 源码 & 预编译产物）
         id: cache-dae-restore
-        if: env.WRT_DAEU == 'true' && env.WRT_TEST != 'true'
+        if: env.WRT_DAEUNIVERSE == 'true' && env.WRT_TEST != 'true'
         uses: actions/cache/restore@v6
         with:
           key: wrt-dae-${{env.WRT_TARGET}}-${{env.DAE_DEPS_HASH}}
@@ -1732,12 +835,12 @@ jobs:
       # 失败不在此静默：任一产物缺失都让本步骤红掉，避免带着缺二进制的包继续编译，
       # 到安装阶段才报「dae: No such file」。
       - name: 预编译 dae 后端（Go + eBPF）
-        if: env.WRT_DAEU == 'true' && env.WRT_TEST != 'true'
+        if: env.WRT_DAEUNIVERSE == 'true' && env.WRT_TEST != 'true'
         timeout-minutes: 45
         run: |
           cd ./wrt/
 
-          bash "$GITHUB_WORKSPACE/Scripts/Build-Dae-Prebuilt.sh"
+          bash "$GITHUB_WORKSPACE/Scripts/build-dae-prebuilt.sh"
 
           # 落点复核：脚本成功但文件不在预期位置同样按失败处理
           if [ ! -s ./package/dae/files/dae.bin ]; then
@@ -1756,7 +859,7 @@ jobs:
       # 已拉到的源码存下来，下次不必重新 clone + 拉子模块。
       # 命中时（cache-hit=true）不重复上传，避免无谓消耗配额。
       - name: 保存缓存（dae 源码 & 预编译产物）
-        if: always() && env.WRT_DAEU == 'true' && env.WRT_TEST != 'true' && steps.cache-dae-restore.outputs.cache-hit != 'true'
+        if: always() && env.WRT_DAEUNIVERSE == 'true' && env.WRT_TEST != 'true' && steps.cache-dae-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           key: wrt-dae-${{env.WRT_TARGET}}-${{env.DAE_DEPS_HASH}}
@@ -1766,82 +869,7 @@ jobs:
 
       - name: 编译固件
         if: env.WRT_TEST != 'true'
-        run: |
-          cd ./wrt/
-
-          # 指向被缓存的 .ccache 目录，限制容量并开启压缩，避免占满 10GB 配额
-          export CCACHE_DIR="$(pwd)/.ccache"
-          export CCACHE_MAXSIZE=5G
-          export CCACHE_COMPRESS=true
-          ccache -z 2>/dev/null || true
-
-          # 关键改动 4：失败重试必须保持并行。
-          #   原来的 `make -j$(nproc) || make -j1 V=s` 一旦偶发失败就退化成单线程，
-          #   几小时的编译会直接拖过上限被取消。
-          #   输出同时写入 build.log，失败时提取首个出错包并以 ::error:: 注解上报。
-          #   必须关闭 errexit：GHA 的 run 以 bash -e 执行，开了 pipefail 后
-          #   首次 make 失败会让整个步骤就地终止，重试与诊断分支永远不会执行。
-          set +e -o pipefail
-
-          make -j$(nproc) 2>&1 | tee build.log
-          RC=${PIPESTATUS[0]}
-
-          if [ "$RC" -ne 0 ]; then
-            echo "第一次编译失败（rc=$RC），保持并行重试并追加日志"
-            make -j$(nproc) V=s 2>&1 | tee -a build.log
-            RC=${PIPESTATUS[0]}
-          fi
-
-          if [ "$RC" -ne 0 ]; then
-            echo "::group::编译失败诊断"
-
-            # 注解提取按「根因优先」分层：旧正则要求 ERROR 行同时含
-            # failed to build / Error N / too big，漏掉 apk 安装期冲突与依赖失败
-            #（如 trying to overwrite / unable to select packages / package version
-            # is invalid），注解里只剩 make 级联行，真实原因不可见。
-            # 分层顺序：apk 根因 → 包编译失败 → make 级联 → ERROR 兜底。
-            # awk '!seen[$0]++' 保留首次出现顺序，层内 sort -u 去重。
-            ANN=$(mktemp)
-            : > "$ANN"
-
-            # 第 1 层：apk/opkg 安装期根因（文件归属冲突、依赖解析、版本非法）
-            grep -E "ERROR: .*(trying to overwrite|unable to select packages|package version is invalid|breaks:|conflicts with|installed .* is newer)" build.log \
-              | sort -u | head -n 6 >> "$ANN" || true
-
-            # 第 2 层：包编译失败 / 镜像过大（兼容旧关键字）
-            grep -E "^(ERROR: |make(\\[[0-9]+\\])?: \*\*\* ).*(failed to build|Error [0-9]|too big)" build.log \
-              | sort -u | head -n 4 >> "$ANN" || true
-            grep -E "^ERROR: .*(failed to build|too big)" build.log \
-              | sort -u | head -n 4 >> "$ANN" || true
-
-            # 第 3 层：make 级联（根因缺失时的兜底）
-            grep -E "^make(\\[[0-9]+\\])?: \*\*\* .*(Error [0-9]|Stop)" build.log \
-              | sort -u | head -n 4 >> "$ANN" || true
-
-            # 第 4 层：仍无命中时，放宽到任意 ERROR: 行
-            if [ ! -s "$ANN" ]; then
-              grep -E "^ERROR: " build.log | sort -u | head -n 8 >> "$ANN" || true
-            fi
-
-            if [ ! -s "$ANN" ]; then
-              echo "::error::未匹配到包级错误行，输出日志末尾 30 行"
-              tail -n 30 build.log
-            else
-              awk '!seen[$0]++' "$ANN" | head -n 12 | while IFS= read -r LINE; do
-                [ -n "$LINE" ] && echo "::error::$LINE"
-              done
-              echo "--- 编译错误上下文（C/C++ / 链接 / apk 安装）---"
-              grep -nE "error:|Error [0-9]+|collect2:|undefined reference|too big|trying to overwrite|unable to select packages|package version is invalid|breaks:" build.log \
-                | head -n 30
-            fi
-
-            rm -f "$ANN"
-            echo "::endgroup::"
-          fi
-
-          ccache -s 2>/dev/null || true
-
-          exit "$RC"
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/build-firmware.sh"
 
       # 与上面「恢复缓存（工具链 & ccache）」配对。位置必须在「整理并打包固件」
       # 之前：该步骤内的 make clean 会清空 staging_dir，届时已无内容可缓存。
@@ -1868,174 +896,10 @@ jobs:
           du -h --max-depth=1
           echo "======================="
 
+      # 产物命名规则的真源在 Scripts/ci/lib/naming.sh：重命名、架构段自检、
+      # 冲突兜底、净化与 SHA256 生成全部在脚本内完成，本步骤只声明职责。
       - name: 整理并打包固件
-        run: |
-          cd ./wrt/ && mkdir ./upload/
-
-          # 编译配置只在 TEST（仅出配置）模式导出供人工核对；正式构建的
-          # Release 只收固件，不再附带 Config-*.txt / manifest 等文本辅助文件。
-          if [[ $WRT_TEST == 'true' ]]; then
-            cp -f ./.config ./upload/Config-"$WRT_CONFIG"-"$WRT_MT".txt
-          fi
-
-          if [[ $WRT_TEST != 'true' ]]; then
-            echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \;)" >> $GITHUB_ENV
-
-            # 插件清单：从 manifest 提取 LuCI 插件 / 主题名。
-            # 关键：必须先落到普通 shell 变量再判断 —— GITHUB_ENV 的写入要到
-            # 下一个 step 才对本进程可见，同一 step 内读 $WRT_LIST 拿到的
-            # 永远是「初始化构建变量」步骤写入的旧值（none），导致 Release
-            # 的「插件清单」永远显示「未采集到插件清单」。
-            WRT_LIST=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -hoP '^luci-(app|theme)[^ ]*' {} \; | tr '\n' ' ')
-            echo "WRT_LIST=$WRT_LIST" >> $GITHUB_ENV
-
-            # 插件清单转 Markdown 列表（去重排序，几十个包挤一行没法读）。
-            # GITHUB_ENV 多行值用官方 heredoc 语法写入。
-            if [ -n "$WRT_LIST" ]; then
-              {
-                echo "WRT_LIST_MD<<GITHUB_ENV_LIST_EOF"
-                printf '%s\n' $WRT_LIST | sort -u | awk '{printf "- `%s`\n", $0}'
-                echo "GITHUB_ENV_LIST_EOF"
-              } >> $GITHUB_ENV
-            else
-              echo "WRT_LIST_MD=（未采集到插件清单）" >> $GITHUB_ENV
-            fi
-
-            # 清掉编译辅助文件。注意原生 sha256sums 记录的是「编译输出的
-            # 原始文件名」，固件重命名后它会全部指向不存在的文件 —— 因此
-            # 这里一并删掉，稍后在 upload 里按重命名后的固件名重新生成。
-            find ./bin/targets/ -iregex ".*\(buildinfo\|json\|sha256sums\|packages\)$" -exec rm -rf {} +
-
-            # 固件统一重命名：<机型>-<模组插件>-<架构>-<编译日期>-<固件类型>.<扩展名>
-            #   例：H5000M-NetWiz-MT5700-aarch64-26.11.09-sysupgrade.bin
-            #       AP3000M-NetWiz-FM350-aarch64-26.11.09-factory.bin
-            #       X86-NetWiz-MT5700-x86-64-26.11.09-efi.img.gz
-            #       H5000M-SelfUse-aarch64-26.11.09-sysupgrade.bin
-            #   - 机型：WRT_DEVICE（H5000M / AP3000M / X86），同一 Release 汇聚
-            #     多设备时靠它消歧；
-            #   - 模组插件：WRT_FLAVOR（NetWiz-MT5700 / MT5700 / FM350 /
-            #     SelfUse / BASE），全 ASCII，各变体不再撞名；
-            #   - 架构：WRT_ARCH（aarch64 / x86-64），供 luci-app-online-upgrade
-            #     `compat::asset_arch()` 声明架构。缺了它插件只能判「未声明
-            #     架构」，机型再对也不允许自动升级；放在日期之前是为了让旧版
-            #     固件里的 `[A-Za-z0-9-]+-[0-9]{2}\.[0-9]{2}\.[0-9]{2}-`
-            #     预设正则继续命中，已刷老固件的设备不必先手动重刷就能
-            #     在线升级到新命名产物；
-            #   - 编译日期：WRT_DATE_SHORT（YY.MM.DD），与 Tag 同源。它既是
-            #     版本标识（插件 version::pick 从这里解析），也避免不同日期
-            #     的产物同名互相覆盖；
-            #   - 固件类型：sysupgrade / factory / initramfs / recovery / efi /
-            #     combined / efi-iso / iso / efi-vmdk / vmdk，保留刷机方式判断
-            #     所必需的信息，只改文件名，不改固件内容与刷写用途。
-            # Releases 只收「可直接刷写的完整镜像」+ 配套 SHA256 校验文件：
-            # Config / manifest / kernel.bin / rootfs 分片等非固件辅助文件一律
-            # 不进 upload；校验文件在重命名完成后按新固件名重新生成。
-            for FILE in $(find ./bin/targets/ -type f -iname "*$WRT_TARGET*") ; do
-              BASE=$(basename "$FILE")
-              case "$BASE" in
-                *.bin|*.img|*.gz|*.iso|*.vmdk) ;;  # 固件候选，统一重命名
-                *) continue ;;                      # 文本/清单等辅助文件：不搬进 upload
-              esac
-              EXT=$(echo "$BASE" | cut -d '.' -f 2-)
-              STEM="${BASE%.*}"
-              # 类型识别（顺序即优先级）：明确刷机类型 → UEFI/legacy 区分 →
-              # 分片 → ISO / VMDK 兜底。用 $BASE 判断以便区分 *.iso / *.vmdk，
-              # 不让两个 ISO 撞成同一个名字。
-              case "$BASE" in
-                *sysupgrade*)   TYPE=sysupgrade ;;
-                *factory*)      TYPE=factory ;;
-                *initramfs*)    TYPE=initramfs ;;
-                *recovery*)     TYPE=recovery ;;
-                *combined-efi*) TYPE=efi ;;
-                *combined*)     TYPE=combined ;;
-                *rootfs*)       TYPE=rootfs ;;
-                *kernel*)       TYPE=kernel ;;
-                *-efi.iso)      TYPE=efi-iso ;;
-                *.iso)          TYPE=iso ;;
-                *-efi.vmdk)     TYPE=efi-vmdk ;;
-                *.vmdk)         TYPE=vmdk ;;
-                *-efi*)         TYPE=efi ;;
-                *)              TYPE=image ;;
-              esac
-              # rootfs / kernel 是编译分片而非可直接刷写的完整固件，不发布
-              case "$TYPE" in
-                rootfs|kernel) continue ;;
-              esac
-              NEW_BASE="$WRT_DEVICE-$WRT_FLAVOR-$WRT_ARCH-$WRT_DATE_SHORT"
-              [ -n "$TYPE" ] && NEW_BASE="$NEW_BASE-$TYPE"
-              NEW_FILE="$NEW_BASE.$EXT"
-              # 架构段自检：产出文件名第三段必须等于 WRT_ARCH。
-              # 历史遗留 bug：X86 资产曾全部标成 aarch64（与声明的 x86-64
-              # 不符），导致升级插件判架构冲突而拒绝升级。这里直接红掉，
-              # 杜绝「声明与产物不一致」再次流到 Release。
-              # 不能用 `cut -d '-' -f 3` 取段：机型与 WRT_FLAVOR 都可能自带
-              # 连字符（X86-NetWiz-MT5700、NetWiz-MT5700），按位置切分会把
-              # 第 3 段切成 MT5700 / NetWiz 而误报。改为按已知前后缀精确剥离：
-              # 先去掉 "<机型>-<模组插件>-" 前缀，再截到 "-<日期>-" 之前。
-              ARCH_PREFIX="$WRT_DEVICE-$WRT_FLAVOR-"
-              ARCH_SUFFIX="-$WRT_DATE_SHORT-"
-              FILE_ARCH="${NEW_FILE#"$ARCH_PREFIX"}"
-              FILE_ARCH="${FILE_ARCH%%"$ARCH_SUFFIX"*}"
-              if [ "$FILE_ARCH" != "$WRT_ARCH" ]; then
-                echo "::error::产物架构段 [$FILE_ARCH] 与 WRT_ARCH [$WRT_ARCH] 不一致（文件=$NEW_FILE，机型=$WRT_DEVICE）"
-                exit 1
-              fi
-              # 防冲突兜底：同机型同方案同日期同类型出现多文件时，先追加
-              # 文件系统段（squashfs / ext4），再不行才追加源文件名短哈希。
-              if [ -e "./upload/$NEW_FILE" ]; then
-                FS=$(echo "$STEM" | grep -ioE 'squashfs|ext4' | tail -n 1 || true)
-                if [ -n "$FS" ] && [ ! -e "./upload/$NEW_BASE-$FS.$EXT" ]; then
-                  NEW_FILE="$NEW_BASE-$FS.$EXT"
-                else
-                  SUFFIX=$(echo "$BASE" | md5sum | cut -c 1-6)
-                  NEW_FILE="$NEW_BASE-$SUFFIX.$EXT"
-                fi
-              fi
-              mv -f "$FILE" "./upload/$NEW_FILE"
-            done
-
-            # 过滤非固件小文件：mediatek 目标编译时会把 mt798x-ram-*-bl2 等
-            # DDR 引导辅助 bin（<1MB，仅供开发者二次拼包，不可直接刷写）输出到
-            # bin/targets，可能被上面的循环当成固件搬进 upload。真正的固件
-            # bin 都是几十 MB，按「.bin 且小于 2MB 即非固件」过滤。
-            find ./upload/ -type f -iname "*.bin" -size -2M -print -delete
-
-            # 净化 upload：只保留本次机型 / 本次编译日期、符合新命名规范的
-            # 完整固件，任何旧格式残留或辅助文本都剔除。校验文件随后按
-            # 净化后的固件重新生成，保证 Release 只含固件 + 配套校验。
-            find ./upload/ -maxdepth 1 -type f \
-              ! -name "$WRT_DEVICE-$WRT_FLAVOR-$WRT_ARCH-$WRT_DATE_SHORT-*" -print -delete
-
-            # 重新生成 SHA256 校验文件（基于「重命名后的固件名」，而非编译原始名）：
-            #   - sha256sums        标准聚合表，sha256sum -c sha256sums 人工校验，
-            #                       也是插件 checksum_asset 的来源（find_sha256_in_text
-            #                       按目标固件文件名逐行匹配，故行里必须是新固件名）；
-            #   - <固件名>.sha256   每个固件一份单哈希文件，插件按
-            #                       {目标固件名}.sha256 精确命中，单哈希不会被
-            #                       extract_single_sha256 判为歧义；同组多机型 job
-            #                       追加进同一 Release 时文件名天然唯一，不会像单份
-            #                       sha256sums 那样被 --clobber 互相覆盖。
-            # 只覆盖 upload 里已净化的完整固件，不含任何辅助文件。
-            cd ./upload/
-            : > sha256sums
-            for FW in "$WRT_DEVICE"-"$WRT_FLAVOR"-"$WRT_ARCH"-"$WRT_DATE_SHORT"-*; do
-              [ -f "$FW" ] || continue
-              case "$FW" in *.sha256|sha256sums) continue ;; esac
-              SUM=$(sha256sum "$FW")
-              printf '%s\n' "$SUM" >> sha256sums
-              printf '%s\n' "$SUM" > "$FW.sha256"
-            done
-            cd ../
-            echo "==> SHA256 校验：" && cat ./upload/sha256sums
-
-            if ! ls ./upload/*.* >/dev/null 2>&1; then
-              echo "::error::整理后 upload 为空，本次未产出任何固件"
-              exit 1
-            fi
-            echo "==> 待发布固件：" && ls -lh ./upload/
-
-            make clean -j$(nproc)
-          fi
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/package-firmware.sh"
 
       # 发布固件到 Release。
       #   softprops/action-gh-release 在并发上传多文件时偶发 GitHub 服务端
@@ -2062,260 +926,13 @@ jobs:
         if: env.WRT_TEST != 'true'
         env:
           GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-        run: |
-          set -euo pipefail
-          BODY_HEAD="${{env.WRT_TAG_GROUP}}_head.md"
-          BODY_TAIL="${{env.WRT_TAG_GROUP}}_tail.md"
-          BODY_DL="${{env.WRT_TAG_GROUP}}_dl.md"
-          BODY="${{env.WRT_TAG_GROUP}}_body.md"
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/publish-release.sh"
 
-          # ① 头部说明。heredoc 定界符加引号：脚本里的 GHA 表达式（双花括号
-          #    那种占位写法，注意注释里都不能出现字面写法，否则整个工作流
-          #    文件会被 GHA 判为非法）已在脚本注入前被文本替换，之后不能再
-          #    让 bash 做变量展开
-          cat > "$BODY_HEAD" <<'EOF'
-          > 同一天内全部机型的 **${{env.WRT_TAG_GROUP}}** 分类固件汇聚于此，下方「下载一览」按机型分节。本仓库 Releases 按「产品/配置本身」分类，认准组名下载即可。
-
-          EOF
-
-          # ② 尾部静态说明
-          cat > "$BODY_TAIL" <<'EOF'
-          ## 🗂️ 组别速查
-
-          | 组名 | 适用场景 |
-          | :--- | :--- |
-          | `NetWiz` | NetWiz 网络配置向导（独立产品：`NetWiz-MT5700` / `NetWiz-MT5700M` / `NetWiz-FM350` 全部归此组，即使含 MT / FM350 插件也不进入对应插件分类） |
-          | `MT5700` | 普通 MT5700 模组方案（方案 B，单包内置 Rust 后端，仅非 NetWiz 产品） |
-          | `MT5700M` | 普通 MT5700M 模组方案（方案 A，含短信与 AT 守护，仅非 NetWiz 产品） |
-          | `FM350` | 普通 Fibocom FM350-GL 模组管理（RNDIS 数据通道，仅非 NetWiz 产品） |
-          | `自用` | 个人自用配置（H5000M + NetMonitor 网络监控 + Taygedo 签到，MT5700 方案，不进入公开 MT5700 分类） |
-          | `BASE` | 无变体基础构建（手动触发） |
-
-          ## ⚙️ 默认出厂参数
-
-          | 项目 | 值 |
-          | :--- | :--- |
-          | 后台地址 | `${{env.WRT_IP}}` |
-          | 后台密码 | `${{env.WRT_PW}}` |
-          | Wi-Fi | `${{env.WRT_SSID}}` / `${{env.WRT_WORD}}`（WPA 混合加密） |
-
-          ## 🔧 本批构建信息
-
-          > 多机型产物追加进同一 Release 时，本节为最后完成机型的数据，仅作参考。
-
-          - 源码：`${{env.WRT_REPO}}`（`${{env.WRT_BRANCH}}` @ `${{env.WRT_HASH}}`）
-          - 配置：`${{env.WRT_CONFIG}}` · MT 模式：`${{env.WRT_MT}}` · 归组：`${{env.WRT_TAG_GROUP}}`
-          - 平台：`${{env.WRT_TARGET}}` · 内核：`${{env.WRT_KVER}}`
-
-          <details>
-          <summary>插件清单（点开展开）</summary>
-
-          ${{env.WRT_LIST_MD}}
-
-          </details>
-          EOF
-
-          # ③ 创建 / 复用 Release（同组同日多 job 追加：已存在则复用）。
-          #    先以「头部 + 尾部」占位并创建，产物上传完成后④再重写完整 body ——
-          #    即使本 job 上传中途失败，页面也保留完整的组别说明。
-          cat "$BODY_HEAD" "$BODY_TAIL" > "$BODY"
-          if gh release view "$WRT_RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release 已存在（$WRT_RELEASE_TAG），追加产物"
-          else
-            gh release create "$WRT_RELEASE_TAG" --notes-file "$BODY"
-          fi
-
-          # 产物上传：单文件串行 + 失败重试（最多 5 次，间隔 5s），规避服务端断连。
-          # upload 已在「整理并打包固件」阶段净化，这里再加一道命名白名单，
-          # 只上传本次机型 / 日期的固件及其 <固件名>.sha256 校验文件（两者都
-          # 以机型前缀开头，同一 glob 覆盖），杜绝非固件资产混入 Release。
-          for f in ./wrt/upload/"$WRT_DEVICE"-"$WRT_FLAVOR"-"$WRT_ARCH"-"$WRT_DATE_SHORT"-*.*; do
-            [ -f "$f" ] || continue
-            attempt=0
-            until gh release upload --clobber "$WRT_RELEASE_TAG" "$f"; do
-              attempt=$((attempt + 1))
-              if [ "$attempt" -ge 5 ]; then
-                echo "::error::上传失败（已重试 5 次）：$f"
-                exit 1
-              fi
-              echo "上传 $f 失败（第 ${attempt} 次，5s 后重试）..."
-              sleep 5
-            done
-          done
-
-          # SHA256 校验总表：同组同日多机型 job 共享同一 Tag，直接上传会被
-          # 后完成的 job --clobber 覆盖、丢掉其它机型的条目。先下载已有表、
-          # 按「文件名」去重合并（本次结果覆盖同名旧条目），再上传。
-          # 每个固件的 <固件名>.sha256 已在上面的白名单循环里随固件上传，
-          # 文件名唯一、不会互相覆盖，是插件校验的主路径；总表主要供人工
-          # sha256sum -c sha256sums 使用，即使被覆盖也不影响在线升级。
-          CHK="./wrt/upload/sha256sums"
-          if [ -f "$CHK" ]; then
-            mkdir -p ./chk_prev
-            gh release download "$WRT_RELEASE_TAG" --pattern sha256sums --dir ./chk_prev --clobber >/dev/null 2>&1 || true
-            if [ -f ./chk_prev/sha256sums ]; then
-              awk 'NF >= 2 { line[$2] = $0 } END { for (k in line) print line[k] }' \
-                ./chk_prev/sha256sums "$CHK" | sort -k2,2 > "${CHK}.merged"
-              mv -f "${CHK}.merged" "$CHK"
-            fi
-            attempt=0
-            until gh release upload --clobber "$WRT_RELEASE_TAG" "$CHK"; do
-              attempt=$((attempt + 1))
-              if [ "$attempt" -ge 5 ]; then
-                echo "::error::上传 sha256sums 失败（已重试 5 次）"
-                exit 1
-              fi
-              echo "上传 sha256sums 失败（第 ${attempt} 次，5s 后重试）..."
-              sleep 5
-            done
-          fi
-
-          # ④ 下载一览：从 Release 现有资产反向生成，按机型分节（含同组其他
-          #    job 已追加的产物）。资产名 → 机型 / 用途的映射见下方两个 case。
-          : > "$BODY_DL"
-          {
-            echo "## 📦 下载一览（按机型）"
-            echo
-            echo "> 文件命名：\`<机型>-<模组插件>-<架构>-<编译日期>-<固件类型>.<扩展名>\`（如 \`H5000M-NetWiz-MT5700-aarch64-26.11.09-sysupgrade.bin\`）。日期段 \`YY.MM.DD\` 即编译日期，也是 \`luci-app-online-upgrade\` 从资产名解析出的版本号；与「用途」列对照选择即可。"
-            echo
-            echo "> 本 Release 只收录可直接刷写的完整固件镜像，以及每个固件对应的 SHA256 校验文件（\`sha256sums\` 总表与 \`<固件名>.sha256\`）；不含编译配置、插件清单、内核 / 根文件系统分片等辅助文件。校验文件按重命名后的固件名生成，可用 \`sha256sum -c sha256sums\` 人工核对，\`luci-app-online-upgrade\` 的 \`expected_sha256\` 留空时也会自动读取。"
-            echo
-          } >> "$BODY_DL"
-
-          declare -A ROWS=()
-          while IFS=$'\t' read -r NAME SIZE URL; do
-            [ -n "${NAME:-}" ] || continue
-            # 新命名以机型前缀开头；Config-* / immortalwrt-* 分支仅为兼容
-            # 轮换前遗留的历史资产，新 Release 已不再产出这类文件。
-            case "$NAME" in
-              H5000M-*|Config-H5000M-*)        DEV=H5000M ;;
-              AP3000M-*|Config-AP3000M-*)      DEV=AP3000M ;;
-              X86-*|Config-X86-*|immortalwrt-x86-64*) DEV=X86 ;;
-              *)                               DEV=通用 ;;
-            esac
-            # 用途识别顺序即优先级：明确刷机类型 → rootfs / kernel（含
-            # rootfs.img.gz 等，必须先于 .img.gz / .iso 等扩展名兜底判断）→
-            # 安装镜像 / 虚拟盘 → 辅助文本
-            case "$NAME" in
-              sha256sums)    USE="SHA256 校验总表（sha256sum -c）" ;;
-              *.sha256)      USE="SHA256 校验值（对应同名固件）" ;;
-              *sysupgrade*)  USE="sysupgrade 升级包（保留配置）" ;;
-              *factory*)     USE="factory 全新刷机包" ;;
-              *initramfs*)   USE="initramfs 临时引导" ;;
-              *recovery*)    USE="recovery 救砖包" ;;
-              *rootfs*)      USE="rootfs 根文件系统" ;;
-              *kernel*)      USE="内核镜像" ;;
-              *-efi-iso.iso) USE="UEFI 安装镜像（光盘 / U 盘）" ;;
-              *-efi.iso)     USE="UEFI 安装镜像（光盘 / U 盘）" ;;
-              *.iso)         USE="BIOS/Legacy 安装镜像（光盘 / U 盘）" ;;
-              *-efi.vmdk)    USE="UEFI 虚拟盘（VMware）" ;;
-              *.vmdk)        USE="BIOS/Legacy 虚拟盘（VMware）" ;;
-              *-efi.img.gz)  USE="UEFI 磁盘镜像（balenaEtcher / dd 写入）" ;;
-              *.img.gz)      USE="BIOS/Legacy 磁盘镜像（balenaEtcher / dd 写入）" ;;
-              *-efi*)        USE="UEFI 镜像" ;;
-              *combined*)    USE="BIOS/Legacy 磁盘镜像" ;;
-              Config-*)      USE="编译配置（历史资产）" ;;
-              *.manifest)    USE="内置插件清单（历史资产）" ;;
-              *)             USE="固件文件" ;;
-            esac
-            # 体积：≥1MB 显示 MB（一位小数），<1MB 显示 KB（manifest 等小文件）
-            if [ "$SIZE" -lt 1048576 ]; then
-              SZ="$(( SIZE / 1024 )) KB"
-            else
-              SZ="$(awk -v s="$SIZE" 'BEGIN{printf "%.1f", s/1048576}') MB"
-            fi
-            ROWS[$DEV]+="| [\`$NAME\`]($URL) | ${SZ} | ${USE} |"$'\n'
-          done < <(gh release view "$WRT_RELEASE_TAG" --json assets \
-                     --jq '.assets | sort_by(.name) | .[] | [.name, (.size | tostring), .downloadUrl] | @tsv')
-
-          for DEV in H5000M AP3000M X86 通用; do
-            [ -n "${ROWS[$DEV]:-}" ] || continue
-            case "$DEV" in
-              H5000M)  HEADING="H5000M（Hiveton 5G CPE · MT7987A）" ;;
-              AP3000M) HEADING="AP3000M（AirPi · MT7981B）" ;;
-              X86)     HEADING="X86（x86_64 虚拟机 / 软路由）" ;;
-              *)       HEADING="通用" ;;
-            esac
-            {
-              echo "### ${HEADING}"
-              echo
-              echo "| 文件 | 大小 | 用途 |"
-              echo "| :--- | ---: | :--- |"
-              printf '%s' "${ROWS[$DEV]}"
-              echo
-            } >> "$BODY_DL"
-          done
-
-          # ⑤ 组装完整 body 并更新；标题同步美化（Releases 列表页显示中文组名）
-          case "$WRT_TAG_GROUP" in
-            NetWiz)  TITLE="NetWiz 网络配置向导" ;;
-            MT5700)  TITLE="MT5700 模组方案" ;;
-            MT5700M) TITLE="MT5700M 模组方案" ;;
-            FM350)   TITLE="FM350 模组方案" ;;
-            自用)    TITLE="自用构建" ;;
-            BASE)    TITLE="基础构建" ;;
-            *)       TITLE="$WRT_TAG_GROUP" ;;
-          esac
-          cat "$BODY_HEAD" "$BODY_DL" "$BODY_TAIL" > "$BODY"
-          gh release edit "$WRT_RELEASE_TAG" --title "${TITLE} · ${WRT_RELEASE_TAG#*-}" --notes-file "$BODY"
-          rm -f "$BODY_HEAD" "$BODY_TAIL" "$BODY_DL" "$BODY"
-
-      # 发布成功后再清理旧 Releases（保留本次 Tag）。
-      # 旧流程由 Auto-Clean 每天 05:00 先清空全部 Releases 再触发编译，
-      # 一旦当天编译失败，历史固件也已经被删光、无处回滚。现在改为：
-      # 本次固件成功发布后才删除同一归组（NetWiz / MT5700 / MT5700M /
-      # FM350 / 自用 / BASE）的历史版本；编译/发布失败时本步骤不会执行，
-      # 旧固件原样保留。同组同日多机型 job 共享 Tag，因此本次 Tag 始终保留，
-      # 其它 job 后续追加产物不会受影响。
+      # 发布成功后再清理旧 Releases（保留本次 Tag）。清理属于收尾动作，
+      # API 抖动不应把已成功的编译标红。
       - name: Clean Old Releases
         if: env.WRT_TEST != 'true'
-        # 清理属于收尾动作，API 抖动不应把已成功的编译标红
         continue-on-error: true
         env:
           GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-        run: |
-          set -euo pipefail
-
-          REPO="${{ github.repository }}"
-          CUR_TAG="${WRT_TAG_GROUP}-${WRT_DATE_SHORT}"
-          PREFIX="${WRT_TAG_GROUP}-"
-
-          echo ">>> 清理历史 Releases（归组 ${WRT_TAG_GROUP}，保留本次 ${CUR_TAG}）"
-
-          # 1. 分页拉取全部非草稿 Release（先取全量再删，避免边翻页边删除漏项）
-          ALL=$(mktemp)
-          PAGE=1
-          while :; do
-            DATA=$(gh api "repos/${REPO}/releases?per_page=100&page=${PAGE}" \
-              --jq '.[] | select(.draft==false) | "\(.id)\t\(.tag_name)"')
-            [ -z "${DATA}" ] && break
-            printf '%s\n' "${DATA}" >> "${ALL}"
-            PAGE=$((PAGE + 1))
-          done
-
-          # 2. 仅删除同归组、且为新格式 <组名>-<YY.MM.DD> 的历史 Tag。
-          #    组名前缀带 "-"，避免 MT5700 误匹配 MT5700M；
-          #    历史旧格式 Tag 不在此处处理（由 Auto-Clean 手动维护清理）。
-          DELETED=0
-          while IFS=$'\t' read -r RID RTAG; do
-            [ -z "${RID}" ] && continue
-            case "$RTAG" in
-              "$PREFIX"*) ;;
-              *) continue ;;
-            esac
-            SUFFIX="${RTAG#"$PREFIX"}"
-            case "$SUFFIX" in
-              [0-9][0-9].[0-9][0-9].[0-9][0-9]) ;;
-              *) continue ;;
-            esac
-            [ "$RTAG" = "$CUR_TAG" ] && continue
-
-            echo "  [delete] ${RTAG} (id=${RID})"
-            gh api "repos/${REPO}/releases/${RID}" -X DELETE --silent || true
-            # 二次确认：部分情况下 Tag 不会随 Release 自动删除
-            gh api "repos/${REPO}/git/refs/tags/${RTAG}" -X DELETE --silent 2>/dev/null || true
-            DELETED=$((DELETED + 1))
-          done < "${ALL}"
-
-          rm -f "${ALL}"
-          echo "=== 已清理 ${DELETED} 个历史 Release，保留 ${CUR_TAG} ==="
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/clean-old-releases.sh"

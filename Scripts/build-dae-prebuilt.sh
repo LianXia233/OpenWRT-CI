@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # =============================================================================
-# Build-Dae-Prebuilt.sh — dae-core 预编译（Go + eBPF，buildroot 外）
+# build-dae-prebuilt.sh — dae-core 预编译（Go + eBPF，buildroot 外）
 #
 # 用法（在 OpenWrt 源码树根目录、defconfig 之后执行）：
-#   bash Scripts/Build-Dae-Prebuilt.sh
+#   bash Scripts/build-dae-prebuilt.sh
 #
 # 与仓库内既有的 honk / fm350 / mt5700 / taygedo 预编译同一套思路：runner 侧
 # 用宿主工具链把后端编出来，产物放回包目录，OpenWrt 的 Build/Compile 只做打包。
@@ -43,11 +43,11 @@ say() { echo "==> [dae] $*"; }
 warn() { echo "::warning::[dae] $*"; }
 die() { echo "::error::[dae] $*" >&2; exit 1; }
 
-[ -f "${PKG_DIR}/build_dae_core.sh" ] || die "未找到 ${PKG_DIR}/build_dae_core.sh：请先执行 Scripts/Packages-Daeuniverse.sh"
+[ -f "${PKG_DIR}/build_dae_core.sh" ] || die "未找到 ${PKG_DIR}/build_dae_core.sh：请先执行 Scripts/fetch-packages-daeuniverse.sh"
 [ -f "${PKG_DIR}/Makefile" ] || die "未找到 ${PKG_DIR}/Makefile：包骨架不完整"
 
 # ===========================================================================
-# 0) 目标架构（与 Build-Honk-Prebuilt.sh 同一口径：从 .config 读）
+# 0) 目标架构（与 build-honk-prebuilt.sh 同一口径：从 .config 读）
 # ===========================================================================
 ARCH_PKGS="$(sed -n 's/^CONFIG_TARGET_ARCH_PACKAGES="\(.*\)"$/\1/p' ./.config 2>/dev/null | head -n1)"
 case "$ARCH_PKGS" in

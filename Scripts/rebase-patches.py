@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PatchRebase —— 客制补丁上下文自动重定基。
+"""rebase-patches —— 客制补丁上下文自动重定基。
 
 背景
 ----
@@ -21,8 +21,8 @@ OpenWrt/ImmortalWrt 的包常带客制补丁（如 firewall4 的 fullcone 支持
 
 用法
 ----
-    PatchRebase.py --wrt ./wrt --package package/network/config/firewall4
-    PatchRebase.py --wrt ./wrt --package package/network/config/firewall4 --all
+    rebase-patches.py --wrt ./wrt --package package/network/config/firewall4
+    rebase-patches.py --wrt ./wrt --package package/network/config/firewall4 --all
 
 `--all` 表示该包 patches/ 下所有补丁都参与检查（默认只处理无法应用的补丁，
 能打上的补丁不会被动到）。
