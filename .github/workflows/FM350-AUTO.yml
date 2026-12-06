@@ -1,1 +1,74 @@
-IyBTUERYLUxpY2Vuc2UtSWRlbnRpZmllcjogTUlUCiMgQ29weXJpZ2h0IChDKSAyMDI2IFZJS0lOR1lGWQoKIyBGTTM1MCDlj5jkvZPnu5/kuIDnvJbor5HlhaXlj6PvvJrkuIDku70gd29ya2Zsb3cg6KaG55uW5YWo6YOo5py65Z6L55qEIEZNMzUwIOmFjee9rgojCiMg5LiOIFhYWC1NVC1BVVRPIOezu+WIl+eahOWFs+ezu++8mgojICAgLSDphY3nva7lsYLmlLnnlKggQ29uZmlnLzzmnLrlnos+LUZNMzUwLnR4dO+8iOavjemFjee9ruadv+e6p+WumuS5iSArIGx1Y2ktYXBwLWZtMzUwIOaute+8iQojICAgLSBNVF9NT0RFIOeVmeepuu+8mkZNMzUwIOi1sCBSTkRJUyDmlbDmja7pgJrpgZPvvIzkuI3oo4UgTVQ1NzAwIC8gTVQ1NzAwTSDmj5Lku7YKIyAgIC0g5LygIFdSVF9WQVJJQU5UPUZNMzUw77yM5Lqn54mp5paH5Lu25ZCN5pyr5bC+6L+95YqgICItRk0zNTAiIOS7peS+v+S4juavjemFjee9ruWMuuWIhgojCiMg55+p6Zi155SoIGluY2x1ZGUg6ICM6Z2e56yb5Y2h5bCU56ev77ya5LiJ5Liq5py65Z6L55qEIEZNMzUwIOmFjee9ruiZveWQjOWQjeWQjue8gO+8jOS9hua6kOeggeS4iua4uOS4jeWQjAojIO+8iEg1MDAwTSAvIEFQMzAwME0g5Y+WIFZJS0lOR1lGWS9pbW1vcnRhbHdydCDnmoQgb3dydCDliIbmlK/vvIxYODYg5Y+WCiMgaW1tb3J0YWx3cnQvaW1tb3J0YWx3cnQg55qEIG1hc3RlciDliIbmlK/vvInvvIzlv4XpobvpgJDpobnnu5HlrprvvIzkuI3og73kuqTlj4nnu4TlkIjjgIIKIwojIOmFjee9ruWQjeS/neeVmeacuuWei+WJjee8gO+8mldSVC1DT1JFLnltbCDnmoQgQVAzMDAwTSDkuJPlsZ7mraXpqqTvvIhFRVBST00g5rOo5YWl44CBCiMgQWlyUGkgUnVzdCDlkI7nq6/pooTnvJbor5HvvInpnaAgY29udGFpbnMg5a2Q5Liy5Yy56YWN77yM5pS55ZCN5Lya6K6p5a6D5Lus6Z2Z6buY5aSx6YWN44CCCm5hbWU6IEZNMzUwIOWPmOS9k+WumuaXtue8luivkQoKb246CiAgIyDmr4/lkajkuIAgMDU6MDAgQ1NUIOWumuaXtue8luivkeOAgkdpdEh1YiBBY3Rpb25zIOeahCBjcm9uIOi1sCBVVEPvvIwKICAjIOaVheWGmSAwIDIxICogKiAw77yIVVRDIOWRqOaXpSAyMTowMCA9IOWMl+S6rOaXtumXtOWRqOS4gCAwNTowMO+8ie+8jAogICMg5LiN6KaB6K+v5pS55oiQICogKiAxIOKAlOKAlCDpgqPkvJrmmK/ljJfkuqzml7bpl7TlkajkuowgMDU6MDDjgIIKICAjIOiHqueUqOmFjee9riBINTAwME0tTkVUTU9OSVRPUi1BVVRPLnltbCDku43kv53mjIHmr4/ml6XnvJbor5HjgIIKICAjIOaXp+eJiOacrCBSZWxlYXNlcyDnlLEgV1JULUNPUkUg5Zyo5pys5qyh5Zu65Lu25Y+R5biD5oiQ5Yqf5ZCO5oyJ5YiG57uE5riF55CG77yM5LiN5YaN5YWI5riF56m65YaN57yW6K+R44CCCiAgc2NoZWR1bGU6CiAgICAtIGNyb246IDAgMjEgKiAqIDAKICAjIOS5n+WPr+aJi+WKqOinpuWPkQogIHdvcmtmbG93X2Rpc3BhdGNoOgogICAgaW5wdXRzOgogICAgICBQQUNLQUdFOgogICAgICAgIGRlc2NyaXB0aW9uOiAn5omL5Yqo6L+95Yqg5o+S5Lu25YyF77yI5aSa6KGM6K+355So5o2i6KGM6ZqU5byA77yJJwogICAgICAgIHJlcXVpcmVkOiBmYWxzZQogICAgICAgIHR5cGU6IHN0cmluZwogICAgICBURVNUOgogICAgICAgIGRlc2NyaXB0aW9uOiAn5LuF6L6T5Ye66YWN572u5paH5Lu277yM5LiN57yW6K+R5Zu65Lu244CCJwogICAgICAgIGRlZmF1bHQ6ICdmYWxzZScKICAgICAgICByZXF1aXJlZDogZmFsc2UKICAgICAgICB0eXBlOiBib29sZWFuCgpwZXJtaXNzaW9uczogd3JpdGUtYWxsCgpqb2JzOgogIGNvbmZpZzoKICAgIG5hbWU6ICR7eyBtYXRyaXguQ09ORklHIH1977yIRk0zNTAg5Y+Y5L2T77yJCiAgICBzdHJhdGVneToKICAgICAgZmFpbC1mYXN0OiBmYWxzZQogICAgICBtYXRyaXg6CiAgICAgICAgaW5jbHVkZToKICAgICAgICAgIC0gQ09ORklHOiBINTAwME0tV0lGSS1ZRVMtRk0zNTAKICAgICAgICAgICAgU09VUkNFOiBWSUtJTkdZRlkvaW1tb3J0YWx3cnQKICAgICAgICAgICAgQlJBTkNIOiBvd3J0CiAgICAgICAgICAtIENPTkZJRzogQVAzMDAwTS1GTTM1MAogICAgICAgICAgICBTT1VSQ0U6IFZJS0lOR1lGWS9pbW1vcnRhbHdydAogICAgICAgICAgICBCUkFOQ0g6IG93cnQKICAgICAgICAgIC0gQ09ORklHOiBYODYtRk0zNTAKICAgICAgICAgICAgU09VUkNFOiBpbW1vcnRhbHdydC9pbW1vcnRhbHdydAogICAgICAgICAgICBCUkFOQ0g6IG1hc3RlcgoKICAgIHVzZXM6IC4vLmdpdGh1Yi93b3JrZmxvd3MvV1JULUNPUkUueW1sCiAgICB3aXRoOgogICAgICBXUlRfQ09ORklHOiAke3sgbWF0cml4LkNPTkZJRyB9fQoKICAgICAgV1JUX1RIRU1FOiB2YW50YWdlCgogICAgICBXUlRfUkVQTzogaHR0cHM6Ly9naXRodWIuY29tLyR7eyBtYXRyaXguU09VUkNFIH19LmdpdAogICAgICBXUlRfQlJBTkNIOiAke3sgbWF0cml4LkJSQU5DSCB9fQogICAgICBXUlRfU09VUkNFOiAke3sgbWF0cml4LlNPVVJDRSB9fQoKICAgICAgV1JUX1BBQ0tBR0U6ICR7eyBpbnB1dHMuUEFDS0FHRSB9fQogICAgICBXUlRfVEVTVDogJHt7IGlucHV0cy5URVNUIH19CiAgICAgICMgRk0zNTAg5Y+Y5L2T5LiN6KOFIE1UIOaPkuS7tgogICAgICBNVF9NT0RFOiAnJwogICAgICAjIOS6p+eJqeaWh+S7tuWQjeWMuuWIhuagh+iusAogICAgICBXUlRfVkFSSUFOVDogRk0zNTAK
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 VIKINGYFY
+
+# FM350 变体统一编译入口：一份 workflow 覆盖全部机型的 FM350 配置
+#
+# 与 XXX-MT-AUTO 系列的关系：
+#   - 配置层改用 Config/<机型>-FM350.txt（母配置板级定义 + luci-app-fm350 段）
+#   - MT_MODE 留空：FM350 走 RNDIS 数据通道，不装 MT5700 / MT5700M 插件
+#   - 传 WRT_VARIANT=FM350，产物文件名末尾追加 "-FM350" 以便与母配置区分
+#
+# 矩阵用 include 而非笛卡尔积：三个机型的 FM350 配置虽同名后缀，但源码上游不同
+# （H5000M / AP3000M 取 VIKINGYFY/immortalwrt 的 owrt 分支，X86 取
+# immortalwrt/immortalwrt 的 master 分支），必须逐项绑定，不能交叉组合。
+#
+# 配置名保留机型前缀：WRT-CORE.yml 的 AP3000M 专属步骤（EEPROM 注入、
+# AirPi Rust 后端预编译）靠 contains 子串匹配，改名会让它们静默失配。
+name: FM350 变体定时编译
+
+on:
+  # 每周一 05:00 CST 定时编译。GitHub Actions 的 cron 走 UTC，
+  # 故写 0 21 * * 0（UTC 周日 21:00 = 北京时间周一 05:00），
+  # 不要误改成 * * 1 —— 那会是北京时间周二 05:00。
+  # 自用配置 H5000M-NETMONITOR-AUTO.yml 仍保持每日编译。
+  # 旧版本 Releases 由 WRT-CORE 在本次固件发布成功后按分组清理，不再先清空再编译。
+  schedule:
+    - cron: 0 21 * * 0
+  # 也可手动触发
+  workflow_dispatch:
+    inputs:
+      PACKAGE:
+        description: '手动追加插件包（多行请用换行隔开）'
+        required: false
+        type: string
+      TEST:
+        description: '仅输出配置文件，不编译固件。'
+        default: 'false'
+        required: false
+        type: boolean
+
+permissions: write-all
+
+jobs:
+  config:
+    name: ${{ matrix.CONFIG }}（FM350 变体）
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - CONFIG: H5000M-WIFI-YES-FM350
+            SOURCE: VIKINGYFY/immortalwrt
+            BRANCH: owrt
+          - CONFIG: AP3000M-FM350
+            SOURCE: VIKINGYFY/immortalwrt
+            BRANCH: owrt
+          - CONFIG: X86-FM350
+            SOURCE: immortalwrt/immortalwrt
+            BRANCH: master
+
+    uses: ./.github/workflows/WRT-CORE.yml
+    with:
+      WRT_CONFIG: ${{ matrix.CONFIG }}
+
+      WRT_THEME: vantage
+
+      WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
+      WRT_BRANCH: ${{ matrix.BRANCH }}
+      WRT_SOURCE: ${{ matrix.SOURCE }}
+
+      WRT_PACKAGE: ${{ inputs.PACKAGE }}
+      WRT_TEST: ${{ inputs.TEST }}
+      # FM350 变体不装 MT 插件
+      MT_MODE: ''
+      # 产物文件名区分标记
+      WRT_VARIANT: FM350

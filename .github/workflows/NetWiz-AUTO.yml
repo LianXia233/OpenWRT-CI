@@ -1,1 +1,99 @@
-IyBTUERYLUxpY2Vuc2UtSWRlbnRpZmllcjogTUlUCiMgQ29weXJpZ2h0IChDKSAyMDI2IFZJS0lOR1lGWQoKIyBOZXRXaXog5Y+Y5L2T57uf5LiA57yW6K+R5YWl5Y+j77ya5LiA5Lu9IHdvcmtmbG93IOimhuebluWFqOmDqOacuuWei+eahCBOZXRXaXog5a625peP6YWN572uCiMKIyDkuI4gWFhYLU1ULUFVVE8g57O75YiX55qE5YWz57O777yaCiMgICAtIOmFjee9ruWxguaUueeUqCBDb25maWcvPOacuuWeiz4tTkVUV0laKi50eHTvvIjmr43phY3nva7mnb/nuqflrprkuYkgKyBsdWNpLWFwcC1uZXR3aXog5q6177yJCiMgICAtIOefqemYteimhuebliBOZXRXaXog5a625peP5LiJ56eN57uE5ZCI77yI57qvIE5ldFdpeiDlt7Lnp7vpmaTvvIzku4Xkv53nlZnnu4TlkIjlj5jkvZPvvInvvIzlhbEgOSDkuKogam9i77yaCiMgICAgICAgTmV0V2l6ICsgTVQ1NzAwICAgIE1UX01PREU9TVQ1NzAw77yITVQg5bGC55SxIEFwcGx5TVRNb2RlLnNoIOWPoOWKoO+8iQojICAgICAgIE5ldFdpeiArIE1UNTcwME0gICBNVF9NT0RFPU1UNTcwME3vvIjoh6ogMjAyNi0xMC0wNyDotbfmmoLml7bnpoHnlKjvvJrkuI3nqLPlrprvvIkKIyAgICAgICBOZXRXaXogKyBGTTM1MCAgICAgTVRfTU9ERSDnlZnnqboKIyAgIC0g5b2S57uE77yaTmV0V2l6IOWutuaXj+e7n+S4gOW9kue7hOOAjE5ldFdpeuOAjeKAlOKAlE5ldFdpeiDmmK/ni6znq4vkuqflk4HliIbnsbvvvIwKIyAgICAg5Y2z5L2/57uE5ZCI5Y+Y5L2T5YaF6YOo5L2/55SoIE1UIC8gRk0zNTAg5o+S5Lu277yM5Lmf5Y+q5bGe5LqOIE5ldFdpeu+8jAojICAgICDnu53kuI3ov5vlhaUgTVQ1NzAwIC8gTVQ1NzAwTSAvIEZNMzUwIOetieWFtuS7luWIhuexu+OAggojICAgLSBNVF9NT0RFIOS4jeiDveWGheW1jOi/m+mFjee9ruaWh+S7tu+8mkFwcGx5TVRNb2RlLnNoIOWcqOepuuaooeW8j+aXtuS8muaYvuW8j+emgeeUqOWFqOmDqAojICAgICBNVCDljIXvvIxQYWNrYWdlcy5zaCDnmoQgRk9MRF9NVDU3MDBN77yITVQ1NzAwTSDnmoQgUnVzdCDlkI7nq6/mipjlj6DvvInkuZ/lv4XpobsKIyAgICAg55SxIE1UX01PREU9TVQ1NzAwTSDpqbHliqgg4oCU4oCUIE1UIOmAieaLqeW/hemhu+i1sOeLrOeri+mFjee9ruWxguOAggojCiMg55+p6Zi155SoIGluY2x1ZGUg6ICM6Z2e56yb5Y2h5bCU56ev77ya5LiJ5Liq5py65Z6L55qE5rqQ56CB5LiK5ri45LiN5ZCM77yISDUwMDBNIC8gQVAzMDAwTSDlj5YKIyBWSUtJTkdZRlkvaW1tb3J0YWx3cnQg55qEIG93cnQg5YiG5pSv77yMWDg2IOWPliBpbW1vcnRhbHdydC9pbW1vcnRhbHdydCDnmoQgbWFzdGVyCiMg5YiG5pSv77yJ77yM5b+F6aG76YCQ6aG557uR5a6a77yM5LiN6IO95Lqk5Y+J57uE5ZCI44CCCiMKIyDphY3nva7lkI3kv53nlZnmnLrlnovliY3nvIDvvJpXUlQtQ09SRS55bWwg55qEIEFQMzAwME0g5LiT5bGe5q2l6aqk77yIRUVQUk9NIOazqOWFpeOAgQojIEFpclBpIFJ1c3Qg5ZCO56uv6aKE57yW6K+R77yJ6Z2gIGNvbnRhaW5zIOWtkOS4suWMuemFje+8jOaUueWQjeS8muiuqeWug+S7rOmdmem7mOWksemFjeOAggpuYW1lOiBOZXRXaXog5Y+Y5L2T5a6a5pe257yW6K+RCgpvbjoKICAjIOavj+WRqOS4gCAwNTowMCBDU1Qg5a6a5pe257yW6K+R44CCR2l0SHViIEFjdGlvbnMg55qEIGNyb24g6LWwIFVUQ++8jAogICMg5pWF5YaZIDAgMjEgKiAqIDDvvIhVVEMg5ZGo5pelIDIxOjAwID0g5YyX5Lqs5pe26Ze05ZGo5LiAIDA1OjAw77yJ77yMCiAgIyDkuI3opoHor6/mlLnmiJAgKiAqIDEg4oCU4oCUIOmCo+S8muaYr+WMl+S6rOaXtumXtOWRqOS6jCAwNTowMOOAggogICMg6Ieq55So6YWN572uIEg1MDAwTS1ORVRNT05JVE9SLUFVVE8ueW1sIOS7jeS/neaMgeavj+aXpee8luivkeOAggogICMg5pen54mI5pysIFJlbGVhc2VzIOeUsSBXUlQtQ09SRSDlnKjmnKzmrKHlm7rku7blj5HluIPmiJDlip/lkI7mjInliIbnu4TmuIXnkIbvvIzkuI3lho3lhYjmuIXnqbrlho3nvJbor5HjgIIKICBzY2hlZHVsZToKICAgIC0gY3JvbjogMCAyMSAqICogMAogICMg5Lmf5Y+v5omL5Yqo6Kem5Y+RCiAgd29ya2Zsb3dfZGlzcGF0Y2g6CiAgICBpbnB1dHM6CiAgICAgIFBBQ0tBR0U6CiAgICAgICAgZGVzY3JpcHRpb246ICfmiYvliqjov73liqDmj5Lku7bljIXvvIjlpJrooYzor7fnlKjmjaLooYzpmpTlvIDvvIknCiAgICAgICAgcmVxdWlyZWQ6IGZhbHNlCiAgICAgICAgdHlwZTogc3RyaW5nCiAgICAgIFRFU1Q6CiAgICAgICAgZGVzY3JpcHRpb246ICfku4XovpPlh7rphY3nva7mlofku7bvvIzkuI3nvJbor5Hlm7rku7bjgIInCiAgICAgICAgZGVmYXVsdDogJ2ZhbHNlJwogICAgICAgIHJlcXVpcmVkOiBmYWxzZQogICAgICAgIHR5cGU6IGJvb2xlYW4KCnBlcm1pc3Npb25zOiB3cml0ZS1hbGwKCmpvYnM6CiAgY29uZmlnOgogICAgbmFtZTogJHt7IG1hdHJpeC5DT05GSUcgfX3vvIhOZXRXaXog5a625peP77yJCiAgICBzdHJhdGVneToKICAgICAgZmFpbC1mYXN0OiBmYWxzZQogICAgICBtYXRyaXg6CiAgICAgICAgaW5jbHVkZToKICAgICAgICAgICMgLS0tLSBOZXRXaXogKyBNVDU3MDDvvIhNVCDlsYLnlLEgTVRfTU9ERSDpqbHliqjvvIktLS0tCiAgICAgICAgICAtIENPTkZJRzogSDUwMDBNLVdJRkktWUVTLU5FVFdJWi1NVDU3MDAKICAgICAgICAgICAgU09VUkNFOiBWSUtJTkdZRlkvaW1tb3J0YWx3cnQKICAgICAgICAgICAgQlJBTkNIOiBvd3J0CiAgICAgICAgICAgIE1UOiBNVDU3MDAKICAgICAgICAgIC0gQ09ORklHOiBBUDMwMDBNLU5FVFdJWi1NVDU3MDAKICAgICAgICAgICAgU09VUkNFOiBWSUtJTkdZRlkvaW1tb3J0YWx3cnQKICAgICAgICAgICAgQlJBTkNIOiBvd3J0CiAgICAgICAgICAgIE1UOiBNVDU3MDAKICAgICAgICAgIC0gQ09ORklHOiBYODYtTkVUV0laLU1UNTcwMAogICAgICAgICAgICBTT1VSQ0U6IGltbW9ydGFsd3J0L2ltbW9ydGFsd3J0CiAgICAgICAgICAgIEJSQU5DSDogbWFzdGVyCiAgICAgICAgICAgIE1UOiBNVDU3MDAKICAgICAgICAgICMgLS0tLSBOZXRXaXogKyBNVDU3MDBN77yI5pqC5pe256aB55So77ya5LiN56iz5a6a77yMMjAyNi0xMC0wNyDotbfmmoLlgZzvvIktLS0tCiAgICAgICAgICAjIC0tLS0gTmV0V2l6ICsgRk0zNTDvvIhNVF9NT0RFIOeVmeepuu+8iS0tLS0KICAgICAgICAgIC0gQ09ORklHOiBINTAwME0tV0lGSS1ZRVMtTkVUV0laLUZNMzUwCiAgICAgICAgICAgIFNPVVJDRTogVklLSU5HWUZZL2ltbW9ydGFsd3J0CiAgICAgICAgICAgIEJSQU5DSDogb3dydAogICAgICAgICAgLSBDT05GSUc6IEFQMzAwME0tTkVUV0laLUZNMzUwCiAgICAgICAgICAgIFNPVVJDRTogVklLSU5HWUZZL2ltbW9ydGFsd3J0CiAgICAgICAgICAgIEJSQU5DSDogb3dydAogICAgICAgICAgLSBDT05GSUc6IFg4Ni1ORVRXSVotRk0zNTAKICAgICAgICAgICAgU09VUkNFOiBpbW1vcnRhbHdydC9pbW1vcnRhbHdydAogICAgICAgICAgICBCUkFOQ0g6IG1hc3RlcgoKICAgIHVzZXM6IC4vLmdpdGh1Yi93b3JrZmxvd3MvV1JULUNPUkUueW1sCiAgICB3aXRoOgogICAgICBXUlRfQ09ORklHOiAke3sgbWF0cml4LkNPTkZJRyB9fQoKICAgICAgV1JUX1RIRU1FOiB2YW50YWdlCgogICAgICBXUlRfUkVQTzogaHR0cHM6Ly9naXRodWIuY29tLyR7eyBtYXRyaXguU09VUkNFIH19LmdpdAogICAgICBXUlRfQlJBTkNIOiAke3sgbWF0cml4LkJSQU5DSCB9fQogICAgICBXUlRfU09VUkNFOiAke3sgbWF0cml4LlNPVVJDRSB9fQoKICAgICAgV1JUX1BBQ0tBR0U6ICR7eyBpbnB1dHMuUEFDS0FHRSB9fQogICAgICBXUlRfVEVTVDogJHt7IGlucHV0cy5URVNUIH19CiAgICAgICMgTVQg5bGC55Sx55+p6Zi16aG555qEIE1UIOWtl+autempseWKqO+8iOacquWGmSBNVCDnmoTpobnkuLrnqbog4oaSIOS4jeijhSBNVCDmj5Lku7bvvIkKICAgICAgTVRfTU9ERTogJHt7IG1hdHJpeC5NVCB8fCAnJyB9fQogICAgICAjIE5ldFdpeiDlrrbml4/nu5/kuIDlvZLnu4TjgIxOZXRXaXrjgI3vvJpOZXRXaXog5piv54us56uL5Lqn5ZOB5YiG57G777yM5Y2z5L2/57uE5ZCI5Y+Y5L2TCiAgICAgICMg5YaF5ZCrIE1UIC8gRk0zNTAg5o+S5Lu25Lmf5Y+q5bGe5LqOIE5ldFdpeu+8jOS4jei/m+WFpSBNVDU3MDAgLyBNVDU3MDBNIC8gRk0zNTAg5YiG57G744CCCiAgICAgICMg5paH5Lu25ZCN5YaF55qE57uE5ZCI5Yy65YiG77yITmV0V2l6LU1UNTcwMCDnrYnvvInnlLEgV1JULUNPUkUg5oyJ6YWN572u5ZCN5o6o5a+844CCCiAgICAgIFdSVF9WQVJJQU5UOiBOZXRXaXoK
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 VIKINGYFY
+
+# NetWiz 变体统一编译入口：一份 workflow 覆盖全部机型的 NetWiz 家族配置
+#
+# 与 XXX-MT-AUTO 系列的关系：
+#   - 配置层改用 Config/<机型>-NETWIZ*.txt（母配置板级定义 + luci-app-netwiz 段）
+#   - 矩阵覆盖 NetWiz 家族三种组合（纯 NetWiz 已移除，仅保留组合变体），共 9 个 job：
+#       NetWiz + MT5700    MT_MODE=MT5700（MT 层由 ApplyMTMode.sh 叠加）
+#       NetWiz + MT5700M   MT_MODE=MT5700M（自 2026-10-07 起暂时禁用：不稳定）
+#       NetWiz + FM350     MT_MODE 留空
+#   - 归组：NetWiz 家族统一归组「NetWiz」——NetWiz 是独立产品分类，
+#     即使组合变体内部使用 MT / FM350 插件，也只属于 NetWiz，
+#     绝不进入 MT5700 / MT5700M / FM350 等其他分类。
+#   - MT_MODE 不能内嵌进配置文件：ApplyMTMode.sh 在空模式时会显式禁用全部
+#     MT 包，Packages.sh 的 FOLD_MT5700M（MT5700M 的 Rust 后端折叠）也必须
+#     由 MT_MODE=MT5700M 驱动 —— MT 选择必须走独立配置层。
+#
+# 矩阵用 include 而非笛卡尔积：三个机型的源码上游不同（H5000M / AP3000M 取
+# VIKINGYFY/immortalwrt 的 owrt 分支，X86 取 immortalwrt/immortalwrt 的 master
+# 分支），必须逐项绑定，不能交叉组合。
+#
+# 配置名保留机型前缀：WRT-CORE.yml 的 AP3000M 专属步骤（EEPROM 注入、
+# AirPi Rust 后端预编译）靠 contains 子串匹配，改名会让它们静默失配。
+name: NetWiz 变体定时编译
+
+on:
+  # 每周一 05:00 CST 定时编译。GitHub Actions 的 cron 走 UTC，
+  # 故写 0 21 * * 0（UTC 周日 21:00 = 北京时间周一 05:00），
+  # 不要误改成 * * 1 —— 那会是北京时间周二 05:00。
+  # 自用配置 H5000M-NETMONITOR-AUTO.yml 仍保持每日编译。
+  # 旧版本 Releases 由 WRT-CORE 在本次固件发布成功后按分组清理，不再先清空再编译。
+  schedule:
+    - cron: 0 21 * * 0
+  # 也可手动触发
+  workflow_dispatch:
+    inputs:
+      PACKAGE:
+        description: '手动追加插件包（多行请用换行隔开）'
+        required: false
+        type: string
+      TEST:
+        description: '仅输出配置文件，不编译固件。'
+        default: 'false'
+        required: false
+        type: boolean
+
+permissions: write-all
+
+jobs:
+  config:
+    name: ${{ matrix.CONFIG }}（NetWiz 家族）
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ---- NetWiz + MT5700（MT 层由 MT_MODE 驱动）----
+          - CONFIG: H5000M-WIFI-YES-NETWIZ-MT5700
+            SOURCE: VIKINGYFY/immortalwrt
+            BRANCH: owrt
+            MT: MT5700
+          - CONFIG: AP3000M-NETWIZ-MT5700
+            SOURCE: VIKINGYFY/immortalwrt
+            BRANCH: owrt
+            MT: MT5700
+          - CONFIG: X86-NETWIZ-MT5700
+            SOURCE: immortalwrt/immortalwrt
+            BRANCH: master
+            MT: MT5700
+          # ---- NetWiz + MT5700M（暂时禁用：不稳定，2026-10-07 起暂停）----
+          # ---- NetWiz + FM350（MT_MODE 留空）----
+          - CONFIG: H5000M-WIFI-YES-NETWIZ-FM350
+            SOURCE: VIKINGYFY/immortalwrt
+            BRANCH: owrt
+          - CONFIG: AP3000M-NETWIZ-FM350
+            SOURCE: VIKINGYFY/immortalwrt
+            BRANCH: owrt
+          - CONFIG: X86-NETWIZ-FM350
+            SOURCE: immortalwrt/immortalwrt
+            BRANCH: master
+
+    uses: ./.github/workflows/WRT-CORE.yml
+    with:
+      WRT_CONFIG: ${{ matrix.CONFIG }}
+
+      WRT_THEME: vantage
+
+      WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
+      WRT_BRANCH: ${{ matrix.BRANCH }}
+      WRT_SOURCE: ${{ matrix.SOURCE }}
+
+      WRT_PACKAGE: ${{ inputs.PACKAGE }}
+      WRT_TEST: ${{ inputs.TEST }}
+      # MT 层由矩阵项的 MT 字段驱动（未写 MT 的项为空 → 不装 MT 插件）
+      MT_MODE: ${{ matrix.MT || '' }}
+      # NetWiz 家族统一归组「NetWiz」：NetWiz 是独立产品分类，即使组合变体
+      # 内含 MT / FM350 插件也只属于 NetWiz，不进入 MT5700 / MT5700M / FM350 分类。
+      # 文件名内的组合区分（NetWiz-MT5700 等）由 WRT-CORE 按配置名推导。
+      WRT_VARIANT: NetWiz

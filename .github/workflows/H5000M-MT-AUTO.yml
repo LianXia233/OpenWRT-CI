@@ -1,1 +1,56 @@
-IyBTUERYLUxpY2Vuc2UtSWRlbnRpZmllcjogTUlUCiMgQ29weXJpZ2h0IChDKSAyMDI2IFZJS0lOR1lGWQoKIyDlrprml7boh6rliqjnvJbor5HvvJrmr4/lkajkuIAgMDU6MDAgQ1NUIOWQjOaXtuaehOW7uiBINTAwME0g55qE5Lik56eNIE1UIOmFjee9rgojIO+8iOWOnyBINTAwME0tQVVUT++8jOmHjeWRveWQjeW5tuaUueS4uiBNVDU3MDAgLyBNVDU3MDBNIOWPjOefqemYteW5tuihjO+8iQojICAgTVQ1NzAwICDigJTigJQg5LuFIGx1Y2ktYXBwLW10NTcwMAojICAgTVQ1NzAwTSDigJTigJQgbHVjaS1hcHAtbXQ1NzAwbSArIHNtcy10b29sX3EgKyB1YnVzLWF0LWRhZW1vbgojIOS6p+eJqeaWh+S7tuWQjeS4jiBSZWxlYXNlIFRhZyDlnYfltYzlhaUgTVQg5qih5byP77yM5Y+v5bm25a2Y5Yy65YiG44CCCiMg5rOo5oSP77yaTVQ1NzAwTSDlj5jkvZPoh6ogMjAyNi0xMC0wNyDotbfmmoLml7bnpoHnlKjvvIjkuI3nqLPlrprvvInvvIzlvZPliY3ku4XnvJbor5EgTVQ1NzAw44CCCm5hbWU6IEg1MDAwTSDlrprml7bnvJbor5HvvIhNVCDlj4zphY3nva7vvIkKCm9uOgogICMg5q+P5ZGo5LiAIDA1OjAwIENTVCDlrprml7bnvJbor5HjgIJHaXRIdWIgQWN0aW9ucyDnmoQgY3JvbiDotbAgVVRD77yMCiAgIyDmlYXlhpkgMCAyMSAqICogMO+8iFVUQyDlkajml6UgMjE6MDAgPSDljJfkuqzml7bpl7TlkajkuIAgMDU6MDDvvInvvIwKICAjIOS4jeimgeivr+aUueaIkCAqICogMSDigJTigJQg6YKj5Lya5piv5YyX5Lqs5pe26Ze05ZGo5LqMIDA1OjAw44CCCiAgIyDoh6rnlKjphY3nva4gSDUwMDBNLU5FVE1PTklUT1ItQVVUTy55bWwg5LuN5L+d5oyB5q+P5pel57yW6K+R44CCCiAgIyDml6fniYjmnKwgUmVsZWFzZXMg55SxIFdSVC1DT1JFIOWcqOacrOasoeWbuuS7tuWPkeW4g+aIkOWKn+WQjuaMieWIhue7hOa4heeQhu+8jOS4jeWGjeWFiOa4heepuuWGjee8luivkeOAggogIHNjaGVkdWxlOgogICAgLSBjcm9uOiAwIDIxICogKiAwCiAgIyDkuZ/lj6/miYvliqjop6blj5EKICB3b3JrZmxvd19kaXNwYXRjaDoKICAgIGlucHV0czoKICAgICAgUEFDS0FHRToKICAgICAgICBkZXNjcmlwdGlvbjogJ+aJi+WKqOi/veWKoOaPkuS7tuWMhe+8iOWkmuihjOivt+eUqOaNouihjOmalOW8gO+8iScKICAgICAgICByZXF1aXJlZDogZmFsc2UKICAgICAgICB0eXBlOiBzdHJpbmcKCnBlcm1pc3Npb25zOiB3cml0ZS1hbGwKCmpvYnM6CiAgY29uZmlnOgogICAgbmFtZTogJHt7IG1hdHJpeC5DT05GSUcgfX3vvIgke3sgbWF0cml4Lk1UX01PREUgfX0g5pa55qGI77yJCiAgICBzdHJhdGVneToKICAgICAgZmFpbC1mYXN0OiBmYWxzZQogICAgICBtYXRyaXg6CiAgICAgICAgQ09ORklHOiBbSDUwMDBNLVdJRkktWUVTXQogICAgICAgICMg5pys5py65Z6L5rqQ56CB5Y+W6IeqIFZJS0lOR1lGWS9pbW1vcnRhbHdydCDnmoQgb3dydCDliIbmlK/vvIjor6Xku5PlupPml6AgbWFzdGVyIOWIhuaUr++8iQogICAgICAgIFNPVVJDRTogW1ZJS0lOR1lGWS9pbW1vcnRhbHdydF0KICAgICAgICBCUkFOQ0g6IFtvd3J0XQogICAgICAgICMg5ZCM5pe257yW6K+R5Lik56eNIE1UIOmFjee9ru+8iOS4peagvOS6kuaWpe+8jOeUsSBBcHBseS9WZXJpZnlNVE1vZGUg5L+d6K+B77yJCiAgICAgICAgIyBNVDU3MDBNIOWPmOS9k+S4jeeos+Wumu+8jOiHqiAyMDI2LTEwLTA3IOi1t+aaguaXtuemgeeUqO+8jOW9k+WJjeS7hee8luivkSBNVDU3MDAKICAgICAgICBNVF9NT0RFOiBbTVQ1NzAwXQoKICAgIHVzZXM6IC4vLmdpdGh1Yi93b3JrZmxvd3MvV1JULUNPUkUueW1sCiAgICB3aXRoOgogICAgICBXUlRfQ09ORklHOiAke3sgbWF0cml4LkNPTkZJRyB9fQoKICAgICAgV1JUX1RIRU1FOiB2YW50YWdlCgogICAgICBXUlRfUkVQTzogaHR0cHM6Ly9naXRodWIuY29tLyR7eyBtYXRyaXguU09VUkNFIH19LmdpdAogICAgICBXUlRfQlJBTkNIOiAke3sgbWF0cml4LkJSQU5DSCB9fQogICAgICBXUlRfU09VUkNFOiAke3sgbWF0cml4LlNPVVJDRSB9fQoKICAgICAgV1JUX1BBQ0tBR0U6ICR7eyBpbnB1dHMuUEFDS0FHRSB9fQogICAgICBXUlRfVEVTVDogJ2ZhbHNlJwogICAgICBNVF9NT0RFOiAke3sgbWF0cml4Lk1UX01PREUgfX0K
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 VIKINGYFY
+
+# 定时自动编译：每周一 05:00 CST 同时构建 H5000M 的两种 MT 配置
+# （原 H5000M-AUTO，重命名并改为 MT5700 / MT5700M 双矩阵并行）
+#   MT5700  —— 仅 luci-app-mt5700
+#   MT5700M —— luci-app-mt5700m + sms-tool_q + ubus-at-daemon
+# 产物文件名与 Release Tag 均嵌入 MT 模式，可并存区分。
+# 注意：MT5700M 变体自 2026-10-07 起暂时禁用（不稳定），当前仅编译 MT5700。
+name: H5000M 定时编译（MT 双配置）
+
+on:
+  # 每周一 05:00 CST 定时编译。GitHub Actions 的 cron 走 UTC，
+  # 故写 0 21 * * 0（UTC 周日 21:00 = 北京时间周一 05:00），
+  # 不要误改成 * * 1 —— 那会是北京时间周二 05:00。
+  # 自用配置 H5000M-NETMONITOR-AUTO.yml 仍保持每日编译。
+  # 旧版本 Releases 由 WRT-CORE 在本次固件发布成功后按分组清理，不再先清空再编译。
+  schedule:
+    - cron: 0 21 * * 0
+  # 也可手动触发
+  workflow_dispatch:
+    inputs:
+      PACKAGE:
+        description: '手动追加插件包（多行请用换行隔开）'
+        required: false
+        type: string
+
+permissions: write-all
+
+jobs:
+  config:
+    name: ${{ matrix.CONFIG }}（${{ matrix.MT_MODE }} 方案）
+    strategy:
+      fail-fast: false
+      matrix:
+        CONFIG: [H5000M-WIFI-YES]
+        # 本机型源码取自 VIKINGYFY/immortalwrt 的 owrt 分支（该仓库无 master 分支）
+        SOURCE: [VIKINGYFY/immortalwrt]
+        BRANCH: [owrt]
+        # 同时编译两种 MT 配置（严格互斥，由 Apply/VerifyMTMode 保证）
+        # MT5700M 变体不稳定，自 2026-10-07 起暂时禁用，当前仅编译 MT5700
+        MT_MODE: [MT5700]
+
+    uses: ./.github/workflows/WRT-CORE.yml
+    with:
+      WRT_CONFIG: ${{ matrix.CONFIG }}
+
+      WRT_THEME: vantage
+
+      WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
+      WRT_BRANCH: ${{ matrix.BRANCH }}
+      WRT_SOURCE: ${{ matrix.SOURCE }}
+
+      WRT_PACKAGE: ${{ inputs.PACKAGE }}
+      WRT_TEST: 'false'
+      MT_MODE: ${{ matrix.MT_MODE }}
