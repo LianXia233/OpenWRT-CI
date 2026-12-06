@@ -15,8 +15,10 @@
 
 ### 变更
 
-- 新增仓库 Actions Secret **`GH_API_TOKEN`**（拥有 `repo` 权限的 PAT），
+- 新增可选的仓库 Actions Secret **`GH_API_TOKEN`**（拥有 `repo` 权限的 PAT），
   用于包版本查询、Release 发布/清理等 GitHub API 调用，避免限流。
+  **token 值只存放于 GitHub 加密的 Actions Secrets，不进入任何提交/文件；
+  当前已主动删除该 secret，CI 通过下方 `||` 表达式自动回退到内置 token。**
 - `WRT-CORE.yml`：
   - `on.workflow_call.secrets` 显式声明 `GH_API_TOKEN` 与 `TAYGEDO_TOKEN`
     （`required: false`）；顶层 `env` 注入 `GH_API_TOKEN`。
@@ -36,7 +38,9 @@
 ### 验证
 
 - 全部工作流与复合 action 通过 YAML 解析。
-- `gh secret list` 确认 `GH_API_TOKEN` 已写入仓库。
+- 远端归档（main）与本地全部提交重新扫描，均无 `ghp_` 明文。
+- `gh secret list` 确认为空；未配置 PAT 时代码通过 `||` 回退到
+  `GITHUB_TOKEN`，工作流与脚本行为不变。
 - 未配置 PAT 时 `|| ` 表达式回退到 `GITHUB_TOKEN`，不影响现有 fork/PR 场景。
 
 ## [2026-12-06] 编译频率调整：除自用配置外改为每周一自动编译
