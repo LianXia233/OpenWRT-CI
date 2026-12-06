@@ -68,9 +68,22 @@ on:
         required: false
         type: string
         default: ""
+    secrets:
+      # 仓库级 PAT（settings → Secrets → GH_API_TOKEN）。
+      # 用途：包版本查询 / Release 发布与清理等 GitHub API 调用，
+      # 避免 runner 共享出口 IP 触发匿名 60 次/小时限流；
+      # 未配置时各步骤自动回退到内置 GITHUB_TOKEN。
+      GH_API_TOKEN:
+        required: false
+      # 对上游 taygedo-CI 只读的 PAT。注意：reusable workflow 必须在此显式
+      # 声明才能在步骤里通过 secrets.TAYGEDO_TOKEN 读到；仅靠调用方
+      # secrets: inherit 而不声明，值会一直是空（脚本随即退化为匿名访问）。
+      TAYGEDO_TOKEN:
+        required: false
 
 env:
   GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+  GH_API_TOKEN: ${{secrets.GH_API_TOKEN}}
   WRT_CONFIG: ${{inputs.WRT_CONFIG}}
   WRT_THEME: ${{inputs.WRT_THEME}}
   WRT_NAME: ${{inputs.WRT_NAME}}
@@ -2055,7 +2068,7 @@ jobs:
       - name: 发布固件到 Release
         if: env.WRT_TEST != 'true'
         env:
-          GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          GH_TOKEN: ${{ secrets.GH_API_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           BODY_HEAD="${{env.WRT_TAG_GROUP}}_head.md"
@@ -2266,7 +2279,7 @@ jobs:
         # 清理属于收尾动作，API 抖动不应把已成功的编译标红
         continue-on-error: true
         env:
-          GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          GH_TOKEN: ${{ secrets.GH_API_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
