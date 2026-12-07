@@ -4,7 +4,23 @@
 # 唯一来源，由 Scripts/apply-build-settings.sh 在编译期读取并写入固件。
 # 优先级：工作流显式传入的 WRT_* 输入 > 本文件默认值 > 脚本内置兜底。
 # 修改后无需改动任何工作流 / 脚本，重新触发编译即生效。
-# 注意：本文件被脚本 source 解析，值请勿包含未转义的空格或 #（行内注释）。
+#
+# ---- 解析规则（Scripts/apply-build-settings.sh 的 load_defaults）----
+#   1. 仅接受 KEY=VALUE 形式；键名必须在脚本白名单内，否则告警并忽略。
+#   2. 值可用单引号或双引号包裹，此时值内可含空格与 #。
+#   3. 未加引号时，「空白 + #」之后视为行尾注释（现有写法均属此类）。
+#   4. 语法错误会直接终止编译并指出行号 —— 不再像旧版裸 `source` 那样
+#      静默截断后以空值注入（那会导致「编译全绿但 Wi-Fi 名称为空」）。
+#
+# ---- 取值约束（编译期校验，违反直接报错）----
+#   SSID        1–32 字节，不含控制字符，不含 ' 与 \
+#   密码         8–63 位可打印 ASCII（0x20–0x7E），不含 ' 与 \；
+#                仅当加密方式为 none 时允许留空
+#   国家码       2 位大写字母（CN / US / JP ...）
+#   加密方式     none / psk / psk2 / psk-mixed / sae / sae-mixed
+#                及 +ccmp / +tkip 变体
+#   频宽         20 / 40 / 80 / 160 / 320（MHz）
+#   WiFi 版本    AX = 802.11ax / BE = 802.11be
 
 # ---- 局域网 ----
 LAN_IP=192.168.10.1          # 后台地址（路由器 LAN IP，Web 管理界面访问地址）
@@ -13,9 +29,12 @@ LAN_PASSWORD=无              # 后台密码（仅用于 Release 说明展示；
 HOST_NAME=OWRT               # 默认主机名（网络标识）
 
 # ---- 无线（WiFi6 默认 · AP3000M 等 802.11ax 设备）----
-# 无后缀变量为 WiFi6 世代默认值（保持历史兼容）；Settings.sh 按设备世代选择：
+# 无后缀变量为 WiFi6 世代默认值（保持历史兼容）；apply-build-settings.sh 按设备世代选择：
 # AP3000M（WiFi6）取本节，H5000M（WiFi7）取下方 _WIFI7 后缀节。
 # 2.4G / 5G 同步同一 WiFi 版本：AX = 802.11ax（WiFi6），BE = 802.11be（WiFi7）。
+# 注入结果：2.4G 与 5G 使用完全相同的 SSID（由 files/etc/uci-defaults/99zz-wireless-defaults
+# 在首次启动时写入 /etc/config/wireless）。改完默认值后若设备是 sysupgrade 升级而非
+# 全新刷机，需删除 /etc/wireless-factory-defaults 才会重新种子。
 WIFI_SSID=OWRT               # Wi-Fi 名称（2.4G / 5G 共用）
 WIFI_PASSWORD=12345678       # Wi-Fi 密码
 WIFI_ENCRYPTION=psk-mixed    # 加密方式：mixed WPA/WPA2 PSK (CCMP)（psk-mixed）
@@ -26,7 +45,7 @@ WIFI_2G_WIDTH=40             # 2.4G 频宽（MHz）
 WIFI_5G_WIDTH=160            # 5G 频宽（MHz）
 
 # ---- 无线（WiFi7 默认 · H5000M 等 802.11be 设备）----
-# 仅当 Settings.sh 识别到 WiFi7 设备（H5000M）时启用，2.4G / 5G 同步为 BE（802.11be）。
+# 仅当 apply-build-settings.sh 识别到 WiFi7 设备（H5000M）时启用，2.4G / 5G 同步为 BE（802.11be）。
 # 注意：320MHz 仅限 6GHz 频段（802.11be 特性），H5000M 为 2.4G/5G 双频设备，5G 频段上限同为 160MHz。
 WIFI_SSID_WIFI7=OWRT             # Wi-Fi 名称（2.4G / 5G 共用）
 WIFI_PASSWORD_WIFI7=12345678     # Wi-Fi 密码

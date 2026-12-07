@@ -493,6 +493,16 @@ jobs:
           # 原先一致（build_dir 为空，本就无残留可清）。
           rm -rf ./build_dir ./bin
 
+      # 无线默认值注入校验（SSID / 密码 / 加密 / 国家码 / 频宽）。
+      # 上游 mac80211.uc 换成对象字面量写法后，旧的 `ssid='` / `country='` 等
+      # sed 全部匹配不到，而 `sed -i` 匹配 0 处仍返回 0 —— 表现为「编译全绿、
+      # 固件里 Wi-Fi 名称与地区码全是上游默认」。这里在编译前把断言前移，
+      # 失败立刻红，不必等刷机上手才发现。
+      # 依赖 ./files 目录，故必须放在「生成配置并执行 defconfig」之后。
+      - name: 校验无线默认值已注入
+        working-directory: ./wrt
+        run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-wireless-defaults.sh"
+
       # 配置生成后、编译前：验证 MT 模式包选择互斥（双重验证之一）
       - name: 校验 MT 插件模式互斥
         run: |
