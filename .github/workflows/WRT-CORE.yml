@@ -508,30 +508,37 @@ jobs:
       # 便于本地复现与单独调试。条件仍由配置驱动（配置文件自己声明）。
       - name: 校验 luci-app-fm350 已选中
         if: contains(env.WRT_CONFIG, 'FM350')
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" fm350
 
       - name: 校验 luci-app-netwiz 已选中
         if: contains(env.WRT_CONFIG, 'NETWIZ')
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" netwiz
 
       - name: 校验 luci-app-netmonitor 已选中
         if: contains(env.WRT_CONFIG, 'NETMONITOR')
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" netmonitor
 
       - name: 校验 luci-app-taygedo 已选中
         if: env.WRT_TAYGEDO == 'true'
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" taygedo
 
       - name: 校验 honk 已选中且源码编译前置 / 内核 BTF 就绪
         if: env.WRT_HONK == 'true'
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" honk
 
       - name: 校验 luci-app-daeuniverse 已选中且 BTF / eBPF 前提就绪
         if: env.WRT_DAEUNIVERSE == 'true'
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" daeuniverse
 
       # 全机型内置，因此本步骤无 if 条件
       - name: 校验 luci-app-online-upgrade 已选中且预设有对应机型
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/verify-package-selected.sh" online-upgrade
 
       - name: 预下载源码包
@@ -641,6 +648,7 @@ jobs:
 
       - name: 预编译全部 Rust 后端（官方 Rust SDK 交叉编译）
         if: env.WRT_TEST != 'true'
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/prebuild-rust-backends.sh"
 
       # 关键改动 3：AP3000M 跳过 rust/host 源码构建
@@ -779,6 +787,7 @@ jobs:
       - name: 预检 Go 工具链（PPA 失效时兜底安装）
         if: env.WRT_TEST != 'true'
         timeout-minutes: 20
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/ensure-go-toolchain.sh"
 
       # dae 的独立缓存：dae 源码（钉死 commit + 两个 dae_bpf_headers 子模块）+
@@ -869,6 +878,7 @@ jobs:
 
       - name: 编译固件
         if: env.WRT_TEST != 'true'
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/build-firmware.sh"
 
       # 与上面「恢复缓存（工具链 & ccache）」配对。位置必须在「整理并打包固件」
@@ -899,6 +909,7 @@ jobs:
       # 产物命名规则的真源在 Scripts/ci/lib/naming.sh：重命名、架构段自检、
       # 冲突兜底、净化与 SHA256 生成全部在脚本内完成，本步骤只声明职责。
       - name: 整理并打包固件
+        working-directory: ./wrt
         run: bash "$GITHUB_WORKSPACE/Scripts/ci/package-firmware.sh"
 
       # 发布固件到 Release。
