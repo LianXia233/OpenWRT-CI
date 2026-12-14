@@ -24,7 +24,7 @@ DEFAULTS_KEYS="LAN_IP LAN_PASSWORD HOST_NAME \
 WIFI_SSID WIFI_PASSWORD WIFI_ENCRYPTION WIFI_COUNTRY \
 WIFI_2G_MODE WIFI_5G_MODE WIFI_2G_WIDTH WIFI_5G_WIDTH \
 WIFI_SSID_WIFI7 WIFI_PASSWORD_WIFI7 WIFI_ENCRYPTION_WIFI7 WIFI_COUNTRY_WIFI7 \
-WIFI_2G_MODE_WIFI7 WIFI_5G_MODE_WIFI7 WIFI_2G_WIDTH_WIFI7 WIFI_5G_WIDTH_WIFI7"
+WIFI_2G_MODE_WIFI7 WIFI_5G_MODE_WIFI7 WIFI_2G_WIDTH_WIFI7 WIFI_5G_WIDTH_WIFI7 NTP_SERVERS"
 
 # 严格解析 KEY=VALUE：
 #   - 允许单 / 双引号包裹（值内可含空格与 #）
@@ -126,6 +126,8 @@ WRT_NAME="${WRT_NAME:-$HOST_NAME}"
 WRT_SSID="${WRT_SSID:-$WIFI_SSID}"
 WRT_WORD="${WRT_WORD:-$WIFI_PASSWORD}"
 WRT_THEME="${WRT_THEME:-vantage}"
+# NTP 服务器列表（空格分隔）：工作流输入 / Config/DEFAULTS.txt 可覆盖，默认即指定三节点
+NTP_SERVERS="${NTP_SERVERS:-ntp.tencent.com ntp.aliyun.com time.cloudflare.com}"
 # 无线策略（沿用原硬编码默认，现可经配置文件覆盖）
 WIFI_ENCRYPTION="${WIFI_ENCRYPTION:-psk-mixed}"
 WIFI_COUNTRY="${WIFI_COUNTRY:-CN}"
@@ -213,6 +215,13 @@ validate_wireless() {
 
 validate_wireless
 info "无线参数校验通过：SSID=$WRT_SSID 国家码=$WIFI_COUNTRY 加密=$WIFI_ENCRYPTION 2.4G=$WIFI_2G_HTMODE 5G=$WIFI_5G_HTMODE"
+# NTP 服务器校验：仅允许域名字符，避免注入 uci-defaults 脚本
+[ -n "$NTP_SERVERS" ] || fail "NTP_SERVERS 不能为空"
+for _srv in $NTP_SERVERS; do
+	printf '%s' "$_srv" | grep -qE '^[A-Za-z0-9][A-Za-z0-9.-]*$' ||
+		fail "NTP 服务器地址非法：$_srv（仅允许字母、数字、点与连字符）"
+done
+unset _srv
 
 # 把解析后的最终值回写 GITHUB_ENV：后续步骤（如 Release 说明）展示实际生效值
 if [ -n "${GITHUB_ENV:-}" ]; then
@@ -389,6 +398,41 @@ exit 0
 EOF
 chmod +x "$WIFI_SEED"
 info "已生成 $WIFI_SEED（SSID=$WRT_SSID 国家码=$WIFI_COUNTRY 加密=$WIFI_ENCRYPTION）"
+
+# ---- NTP / 时区权威注入：首启 uci-defaults ----
+# 上游 /etc/config/system 默认带 0/1/2.openwrt.pool.ntp.org 等条目；这里整体清空，
+# 只保留 Config/DEFAULTS.txt 的 NTP_SERVERS，并把时区固定为北京时间。
+NTP_SEED="$WIFI_SEED_DIR/99zz-ntp-defaults"
+{
+	echo '#!/bin/sh'
+	echo '# 出厂 NTP / 时区默认值：由 Scripts/apply-build-settings.sh 构建期生成，勿手改。'
+	echo "# NTP_SERVERS='$NTP_SERVERS'"
+	echo "NTP_SECTION='ntp'"
+	echo 'command -v uci >/dev/null 2>&1 || exit 0'
+	echo 'uci -q show system >/dev/null 2>&1 || exit 0'
+	echo '# 删除匿名 timeserver 段，统一收敛到命名段 ntp'
+	echo 'for sec in $(uci -q show system 2>/dev/null | sed -n "s/^system\.\([^.=]*\)=timeserver$/\1/p"); do'
+	echo '	[ "$sec" = "ntp" ] || uci -q delete "system.$sec"'
+	echo 'done'
+	echo 'uci -q get "system.$NTP_SECTION" >/dev/null 2>&1 || uci -q set "system.$NTP_SECTION=timeserver"'
+	echo '# 清空上游全部 NTP server（含 pool.ntp.org）与 DHCP 下发 NTP'
+	echo 'while uci -q get "system.$NTP_SECTION.server" >/dev/null 2>&1; do'
+	echo '	uci -q delete "system.$NTP_SECTION.server"'
+	echo 'done'
+	echo 'uci -q delete "system.$NTP_SECTION.use_dhcp"'
+	echo 'uci -q set "system.$NTP_SECTION.enabled=1"'
+	echo 'uci -q set "system.$NTP_SECTION.enable_server=0"'
+	echo 'for srv in $NTP_SERVERS; do'
+	echo '	uci -q add_list "system.$NTP_SECTION.server=$srv"'
+	echo 'done'
+	echo '# 时区：北京时间（CST-8 / Asia/Shanghai），与 config_generate 注入一致'
+	echo "uci -q set 'system.@system[0].timezone=CST-8'"
+	echo "uci -q set 'system.@system[0].zonename=Asia/Shanghai'"
+	echo 'uci -q commit system'
+	echo 'exit 0'
+} > "$NTP_SEED"
+chmod +x "$NTP_SEED"
+info "已生成 $NTP_SEED（NTP=$NTP_SERVERS，时区=Asia/Shanghai）"
 
 # ---- ③ 源码级频宽注入（逐条校验命中）----
 if [ -f "$WIFI_UC" ]; then

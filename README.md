@@ -243,7 +243,9 @@
 | **默认 Wi-Fi 密码** | `12345678` | WPA/WPA2 混合加密 |
 | **无线频宽（WiFi 6 · AP3000M）** | 2.4G `40MHz` · 5G `160MHz` | 802.11ax（HE），跑满百兆/千兆无线吞吐 |
 | **无线频宽（WiFi 7 · H5000M）** | 2.4G `40MHz` · 5G `160MHz` | 802.11be（EHT），双频设备 5G 上限 160MHz |
-| **系统国家码 / 时区** | `CN` / `Asia/Shanghai` | 确保合规射频功率与精准 NTP 时钟校准 |
+| **系统国家码** | `CN` | 确保合规射频功率 |
+| **系统时区** | `Asia/Shanghai`（CST-8，北京时间） | 编译期注入 `config_generate`，首启脚本再次写入 |
+| **NTP 服务器** | `ntp.tencent.com` / `ntp.aliyun.com` / `time.cloudflare.com` | 首启写入 `/etc/config/system` 并清空上游默认列表；可在 `Config/DEFAULTS.txt` 的 `NTP_SERVERS` 调整 |
 
 ---
 

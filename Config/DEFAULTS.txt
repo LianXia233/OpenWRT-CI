@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# ===== 显式配置文件：系统默认（局域网 / 无线）=====
-# 本文件是「后台地址 / 后台密码 / 主机名 / Wi-Fi 及频宽国家码」等默认配置的
+# ===== 显式配置文件：系统默认（局域网 / 无线 / 系统时钟）=====
+# 本文件是「后台地址 / 后台密码 / 主机名 / Wi-Fi 及频宽国家码 / NTP 服务器」等默认配置的
 # 唯一来源，由 Scripts/apply-build-settings.sh 在编译期读取并写入固件。
 # 优先级：工作流显式传入的 WRT_* 输入 > 本文件默认值 > 脚本内置兜底。
 # 修改后无需改动任何工作流 / 脚本，重新触发编译即生效。
@@ -21,6 +21,7 @@
 #                及 +ccmp / +tkip 变体
 #   频宽         20 / 40 / 80 / 160 / 320（MHz）
 #   WiFi 版本    AX = 802.11ax / BE = 802.11be
+#   NTP 服务器   空格分隔的域名列表，仅允许字母、数字、点与连字符
 
 # ---- 局域网 ----
 LAN_IP=192.168.10.1          # 后台地址（路由器 LAN IP，Web 管理界面访问地址）
@@ -55,3 +56,6 @@ WIFI_2G_MODE_WIFI7=BE            # 2.4G WiFi 版本：BE=WiFi7/802.11be（与 5G
 WIFI_5G_MODE_WIFI7=BE            # 5G WiFi 版本：BE=WiFi7/802.11be
 WIFI_2G_WIDTH_WIFI7=40           # 2.4G 频宽（MHz）
 WIFI_5G_WIDTH_WIFI7=160          # 5G 频宽（MHz，5G 频段 802.11be 上限同为 160MHz）
+
+# ---- 系统时钟 ----
+NTP_SERVERS=ntp.tencent.com ntp.aliyun.com time.cloudflare.com   # NTP 服务器（空格分隔；首启写入 /etc/config/system 并清空上游默认列表）
