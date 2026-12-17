@@ -167,13 +167,22 @@ def cmd_resolve(data: dict, args: argparse.Namespace) -> None:
             print(f"{key}={value}")
         return
     if args.format == "env":
-        print(f"WRT_CONFIG={r['config']}")
-        print(f"WRT_SOURCE={r['source']}")
-        print(f"WRT_BRANCH={r['branch']}")
-        print(f"MT_MODE={r['mt_mode']}")
-        print(f"WRT_VARIANT={r['variant']}")
-        print(f"WRT_THEME={r['theme']}")
-        print(f"WRT_REPO={r['repo']}")
+        # 写入 $GITHUB_ENV 的字面 KEY=VALUE。注意：这不是 shell 代码，禁止用 eval 执行；
+        # 若值可能包含空格、括号或中文，调用方须逐行按首个 "=" 拆分后写入 GITHUB_ENV。
+        values = {
+            "WRT_CONFIG": r["config"],
+            "WRT_SOURCE": r["source"],
+            "WRT_BRANCH": r["branch"],
+            "MT_MODE": r["mt_mode"],
+            "WRT_VARIANT": r["variant"],
+            "WRT_THEME": r["theme"],
+            "WRT_REPO": r["repo"],
+        }
+        for key, value in values.items():
+            value = "" if value is None else str(value)
+            if "\n" in value or "\r" in value:
+                fail(f"{key} 的值包含换行，无法写入 GITHUB_ENV")
+            print(f"{key}={value}")
         return
     fail(f"不支持的输出格式：{args.format}")
 

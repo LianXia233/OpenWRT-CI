@@ -41,6 +41,8 @@
 - 「自用」配置保持独立区分：`H5000M-WIFI-YES-NETMONITOR` 独立每日工作流、
   `variant=自用`（Release 分组 / Tag 前缀「自用」）、固件模组段 `SelfUse`，
   不进入公开 MT5700 / NetWiz / FM350 分类；`ci_config.py check` 强制校验该归组约定。
+- `ci_config.py resolve --format env` 增加换行校验并注明输出为字面 `KEY=VALUE`、
+  禁止 `eval` 执行；本仓库工作流统一走 `--format gha` 写 `$GITHUB_OUTPUT`，无此隐患。
 
 ### 验证
 
