@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-# H5000M 自用（NetMonitor + Taygedo）专用编译入口：一份 workflow 只服务
-# 作者自有的 H5000M 设备，产物在 Releases 中单独归组「自用」。
+# H5000M 自用（NetMonitor + Taygedo）专用编译入口。
+# 构建矩阵来自 .github/ci-config.json（workflow=H5000M-NETMONITOR-AUTO），
+# 本文件只做编排。
 #
-# 与 XXX-MT-AUTO 系列的关系：
-#   - 配置层用 Config/H5000M-WIFI-YES-NETMONITOR.txt（母配置板级定义 +
-#     luci-app-netmonitor + luci-app-taygedo 段）
-#   - MT 层固定走 MT5700 方案：MT 选择必须走独立配置层（apply-mt-mode.sh
-#     在空模式时会显式禁用全部 MT 包，fetch-packages.sh 的 MT5700 克隆也由
-#     MT_MODE=MT5700 驱动），不能内嵌进配置文件 —— 本工作流矩阵直接绑定
-#     MT_MODE=MT5700，与配置头部注释一致。
-#   - 归组标签固定「自用」：WRT_VARIANT=自用 → Release 标题与 Tag 保持中文
-#     （自用构建 · <YY.MM.DD> / 自用-<YY.MM.DD>）；固件文件名的模组段改用
-#     ASCII 的 SelfUse，并按 <机型>-<模组插件>-<编译日期>-<固件类型> 统一命名，
-#     与 MT5700 / MT5700M / FM350 / NetWiz / BASE 等分类完全隔离。
-#   - 仅编译 H5000M（VIKINGYFY/immortalwrt 的 owrt 分支），不做 X86 / AP3000M。
-#
-# Auto-Clean 兼容：keep_latest_per_device 的归组键解析为通用逻辑（按 Tag
-# 剥日期段取组名），「自用」组自动按最新一个 Release 保留，无需改 Auto-Clean。
+#   - 配置层：Config/H5000M-WIFI-YES-NETMONITOR.txt
+#   - MT 层固定 MT5700 方案（由 ci-config.json 的 mt_mode 提供）
+#   - 归组标签固定「自用」：Release 标题 / Tag 保持中文，固件文件名的模组段
+#     改用 ASCII 的 SelfUse，与 MT5700 / MT5700M / FM350 / NetWiz / BASE 隔离
+#   - 仅编译 H5000M（VIKINGYFY/immortalwrt 的 owrt 分支）
 name: H5000M 自用定时编译（NetMonitor + Taygedo）
 
 on:
@@ -39,34 +30,52 @@ on:
         required: false
         type: boolean
 
-permissions: write-all
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
 
 jobs:
+  matrix:
+    name: 生成编译矩阵
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.generate.outputs.matrix }}
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: 从 ci-config.json 生成矩阵
+        id: generate
+        shell: bash
+        run: |
+          set -euo pipefail
+          matrix="$(python3 Scripts/ci/ci_config.py matrix --workflow "H5000M-NETMONITOR-AUTO")"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+
   build:
-    name: H5000M-WIFI-YES-NETMONITOR（自用 · MT5700 方案）
+    name: ${{ matrix.CONFIG }}（自用 · ${{ matrix.MT_MODE || 'NONE' }} 方案）
+    needs: matrix
     strategy:
       fail-fast: false
-      matrix:
-        # 仅 H5000M：源码取自 VIKINGYFY/immortalwrt 的 owrt 分支（该仓库无 master 分支）
-        CONFIG: [H5000M-WIFI-YES-NETMONITOR]
-        SOURCE: [VIKINGYFY/immortalwrt]
-        BRANCH: [owrt]
-
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     uses: ./.github/workflows/WRT-CORE.yml
     secrets: inherit
     with:
       WRT_CONFIG: ${{ matrix.CONFIG }}
-
-      WRT_THEME: vantage
-
+      WRT_THEME: ${{ matrix.THEME }}
       WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
       WRT_BRANCH: ${{ matrix.BRANCH }}
       WRT_SOURCE: ${{ matrix.SOURCE }}
-
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
       WRT_TEST: ${{ inputs.TEST }}
-      # MT 层固定 MT5700 方案（方案 B，单包内置 Rust 后端）
-      MT_MODE: MT5700
-      # 归组「自用」：Release 标题 / Tag 保持中文，固件名模组段为 SelfUse
-      # 并带 <YY.MM.DD> 编译日期；不进入其他任何分类
-      WRT_VARIANT: 自用
+      MT_MODE: ${{ matrix.MT_MODE }}
+      WRT_VARIANT: ${{ matrix.VARIANT }}

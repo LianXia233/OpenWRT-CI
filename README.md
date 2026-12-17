@@ -244,8 +244,8 @@
 | **无线频宽（WiFi 6 · AP3000M）** | 2.4G `40MHz` · 5G `160MHz` | 802.11ax（HE），跑满百兆/千兆无线吞吐 |
 | **无线频宽（WiFi 7 · H5000M）** | 2.4G `40MHz` · 5G `160MHz` | 802.11be（EHT），双频设备 5G 上限 160MHz |
 | **系统国家码** | `CN` | 确保合规射频功率 |
-| **系统时区** | `Asia/Shanghai`（CST-8，北京时间） | 编译期注入 `config_generate`，首启脚本再次写入 |
-| **NTP 服务器** | `ntp.tencent.com` / `ntp.aliyun.com` / `time.cloudflare.com` | 首启写入 `/etc/config/system` 并清空上游默认列表；可在 `Config/DEFAULTS.txt` 的 `NTP_SERVERS` 调整 |
+| **系统时区** | `Asia/Shanghai`（CST-8，北京时间） | 编译期改写 `config_generate`（含屏蔽 `board.json` 覆盖与残留校验），首启脚本再次写入；可在 `Config/DEFAULTS.txt` 的 `TIMEZONE` / `ZONENAME` 调整 |
+| **NTP 服务器** | `ntp.tencent.com` / `time.cloudflare.com` / `ntp.aliyun.com` | 仅保留这三台；构建期改写 `config_generate` 并首启写入 `/etc/config/system`，清空上游默认列表与 DHCP NTP；可在 `Config/DEFAULTS.txt` 的 `NTP_SERVERS` 调整 |
 
 ---
 
@@ -347,7 +347,7 @@
 | :--- | :--- | :--- |
 | 机型 | `H5000M` / `AP3000M` / `X86` | 由 `WRT_CONFIG` 首段推导 |
 | 模组插件 | `NetWiz-MT5700` / `NetWiz-MT5700M` / `NetWiz-FM350` / `MT5700` / `MT5700M` / `FM350` / `SelfUse` / `BASE` | 全 ASCII；无变体时以 `BASE` 占位，保证所有变体结构一致 |
-| 编译日期 | `YY.MM.DD`（`TZ=UTC-8`，如 `26.11.09`） | 与 Tag 的日期段同源（`WRT_DATE_SHORT`）；既是版本标识，也避免跨天同名互相覆盖 |
+| 编译日期 | `YY.MM.DD`（`TZ=Asia/Shanghai`，如 `26.11.09`） | 与 Tag 的日期段同源（`WRT_DATE_SHORT`）；既是版本标识，也避免跨天同名互相覆盖 |
 | 固件类型 | `sysupgrade` / `factory` / `initramfs` / `recovery` / `efi` / `combined` / `efi-iso` / `iso` / `efi-vmdk` / `vmdk` | 保留刷机方式判断所必需的信息 |
 
 示例：`H5000M-MT5700-aarch64-26.11.09-sysupgrade.bin`、`AP3000M-NetWiz-FM350-aarch64-26.11.09-factory.bin`、`X86-NetWiz-MT5700-x86-64-26.11.09-efi.img.gz`、`H5000M-SelfUse-aarch64-26.11.09-sysupgrade.bin`。
@@ -360,7 +360,8 @@
 
 ```text
 OpenWRT-CI/
-├── .github/workflows/        # GitHub Actions CI/CD 流水线编排
+├── .github/ci-config.json    # CI 配置唯一来源：构建矩阵 / 源码分支 / 配置元数据 / 默认系统参数
+├── .github/workflows/        # GitHub Actions CI/CD 流水线编排（只做编排，数据来自 ci-config.json）
 │   ├── WRT-CORE.yml          # 底层通用编译引擎（只做编排，逻辑在 Scripts/ci/）
 │   ├── WRT-BUILD.yml         # 手动触发定制编译入口
 │   ├── *-MT-AUTO.yml         # MT 方案定时构建发版
@@ -383,7 +384,8 @@ OpenWRT-CI/
 │   ├── fetch-packages*.sh          # 第三方源码 Feed 拉取与版本锁定（按插件分文件）
 │   ├── apply-mt-mode.sh            # MT 模组方案注入与配置组装
 │   ├── verify-mt-mode.sh           # 编译前驱动冲突语义安全拦截
-│   ├── apply-build-settings.sh     # 出厂默认 IP / Wi-Fi / 主题编译期注入
+│   ├── apply-build-settings.sh     # 出厂默认 IP / Wi-Fi / 时区 / NTP / 主题编译期注入
+│   ├── patch-system-defaults.py    # config_generate 时区 / NTP 默认值与 board 覆盖屏蔽
 │   ├── apply-online-upgrade-preset.sh  # 按机型生成在线升级预设与固件版本标记
 │   ├── prepare-package-extras.sh   # 静态补丁应用与组件冲突修复
 │   ├── build-*-prebuilt.sh         # runner 侧预编译 Rust / Go 后端
@@ -391,6 +393,7 @@ OpenWRT-CI/
 │   ├── rebase-patches.py           # 客制补丁上下文自动重定基
 │   ├── inject-airpi-prebuilt.py    # AirPi 预编译标记注入
 │   └── ci/                         # WRT-CORE.yml 抽出的编排逻辑
+│       ├── ci_config.py            # 读取 ci-config.json：矩阵生成 / 手动 build 解析 / 一致性校验
 │       ├── lib/naming.sh           # 产物命名真源（文件名 / Tag / 升级预设唯一推导处）
 │       ├── init-build-vars.sh      # 派生变量唯一导出点
 │       ├── preflight-disk.sh       # 磁盘预检与释放

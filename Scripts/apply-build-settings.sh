@@ -24,7 +24,8 @@ DEFAULTS_KEYS="LAN_IP LAN_PASSWORD HOST_NAME \
 WIFI_SSID WIFI_PASSWORD WIFI_ENCRYPTION WIFI_COUNTRY \
 WIFI_2G_MODE WIFI_5G_MODE WIFI_2G_WIDTH WIFI_5G_WIDTH \
 WIFI_SSID_WIFI7 WIFI_PASSWORD_WIFI7 WIFI_ENCRYPTION_WIFI7 WIFI_COUNTRY_WIFI7 \
-WIFI_2G_MODE_WIFI7 WIFI_5G_MODE_WIFI7 WIFI_2G_WIDTH_WIFI7 WIFI_5G_WIDTH_WIFI7 NTP_SERVERS"
+WIFI_2G_MODE_WIFI7 WIFI_5G_MODE_WIFI7 WIFI_2G_WIDTH_WIFI7 WIFI_5G_WIDTH_WIFI7 \
+TIMEZONE ZONENAME NTP_SERVERS"
 
 # 严格解析 KEY=VALUE：
 #   - 允许单 / 双引号包裹（值内可含空格与 #）
@@ -126,8 +127,11 @@ WRT_NAME="${WRT_NAME:-$HOST_NAME}"
 WRT_SSID="${WRT_SSID:-$WIFI_SSID}"
 WRT_WORD="${WRT_WORD:-$WIFI_PASSWORD}"
 WRT_THEME="${WRT_THEME:-vantage}"
+# 系统时钟：默认北京时间（CST-8 / Asia/Shanghai），可经 Config/DEFAULTS.txt 覆盖
+TIMEZONE="${TIMEZONE:-CST-8}"
+ZONENAME="${ZONENAME:-Asia/Shanghai}"
 # NTP 服务器列表（空格分隔）：工作流输入 / Config/DEFAULTS.txt 可覆盖，默认即指定三节点
-NTP_SERVERS="${NTP_SERVERS:-ntp.tencent.com ntp.aliyun.com time.cloudflare.com}"
+NTP_SERVERS="${NTP_SERVERS:-ntp.tencent.com time.cloudflare.com ntp.aliyun.com}"
 # 无线策略（沿用原硬编码默认，现可经配置文件覆盖）
 WIFI_ENCRYPTION="${WIFI_ENCRYPTION:-psk-mixed}"
 WIFI_COUNTRY="${WIFI_COUNTRY:-CN}"
@@ -215,13 +219,25 @@ validate_wireless() {
 
 validate_wireless
 info "无线参数校验通过：SSID=$WRT_SSID 国家码=$WIFI_COUNTRY 加密=$WIFI_ENCRYPTION 2.4G=$WIFI_2G_HTMODE 5G=$WIFI_5G_HTMODE"
-# NTP 服务器校验：仅允许域名字符，避免注入 uci-defaults 脚本
+# NTP / 时区校验：仅允许安全字符，避免注入 uci-defaults / config_generate
 [ -n "$NTP_SERVERS" ] || fail "NTP_SERVERS 不能为空"
+_seen_ntp=" "
 for _srv in $NTP_SERVERS; do
 	printf '%s' "$_srv" | grep -qE '^[A-Za-z0-9][A-Za-z0-9.-]*$' ||
 		fail "NTP 服务器地址非法：$_srv（仅允许字母、数字、点与连字符）"
+	case "$_seen_ntp" in
+		*" $_srv "*)
+			fail "NTP 服务器重复：$_srv"
+			;;
+	esac
+	_seen_ntp="${_seen_ntp}${_srv} "
 done
-unset _srv
+unset _srv _seen_ntp
+
+printf '%s' "$TIMEZONE" | grep -qE '^[A-Za-z0-9_+/-]+$' ||
+	fail "TIMEZONE 非法：$TIMEZONE（示例：CST-8）"
+printf '%s' "$ZONENAME" | grep -qE '^[A-Za-z0-9_+/-]+$' ||
+	fail "ZONENAME 非法：$ZONENAME（示例：Asia/Shanghai）"
 
 # 把解析后的最终值回写 GITHUB_ENV：后续步骤（如 Release 说明）展示实际生效值
 if [ -n "${GITHUB_ENV:-}" ]; then
@@ -236,6 +252,9 @@ if [ -n "${GITHUB_ENV:-}" ]; then
 		echo "WIFI_COUNTRY=$WIFI_COUNTRY"
 		echo "WIFI_2G_HTMODE=$WIFI_2G_HTMODE"
 		echo "WIFI_5G_HTMODE=$WIFI_5G_HTMODE"
+		echo "WRT_TIMEZONE=$TIMEZONE"
+		echo "WRT_ZONENAME=$ZONENAME"
+		echo "WRT_NTP_SERVERS=$NTP_SERVERS"
 	} >> "$GITHUB_ENV"
 fi
 
@@ -401,12 +420,15 @@ info "已生成 $WIFI_SEED（SSID=$WRT_SSID 国家码=$WIFI_COUNTRY 加密=$WIFI
 
 # ---- NTP / 时区权威注入：首启 uci-defaults ----
 # 上游 /etc/config/system 默认带 0/1/2.openwrt.pool.ntp.org 等条目；这里整体清空，
-# 只保留 Config/DEFAULTS.txt 的 NTP_SERVERS，并把时区固定为北京时间。
+# 只保留 Config/DEFAULTS.txt 的 NTP_SERVERS，并把时区固定为北京时间
+# （CST-8 / Asia/Shanghai，可由 DEFAULTS.txt 的 TIMEZONE / ZONENAME 覆盖）。
 NTP_SEED="$WIFI_SEED_DIR/99zz-ntp-defaults"
 {
 	echo '#!/bin/sh'
 	echo '# 出厂 NTP / 时区默认值：由 Scripts/apply-build-settings.sh 构建期生成，勿手改。'
 	echo "# NTP_SERVERS='$NTP_SERVERS'"
+	echo "TIMEZONE='$TIMEZONE'"
+	echo "ZONENAME='$ZONENAME'"
 	echo "NTP_SECTION='ntp'"
 	echo 'command -v uci >/dev/null 2>&1 || exit 0'
 	echo 'uci -q show system >/dev/null 2>&1 || exit 0'
@@ -422,17 +444,17 @@ NTP_SEED="$WIFI_SEED_DIR/99zz-ntp-defaults"
 	echo 'uci -q delete "system.$NTP_SECTION.use_dhcp"'
 	echo 'uci -q set "system.$NTP_SECTION.enabled=1"'
 	echo 'uci -q set "system.$NTP_SECTION.enable_server=0"'
-	echo 'for srv in $NTP_SERVERS; do'
+	echo 'for srv in '"$NTP_SERVERS"'; do'
 	echo '	uci -q add_list "system.$NTP_SECTION.server=$srv"'
 	echo 'done'
-	echo '# 时区：北京时间（CST-8 / Asia/Shanghai），与 config_generate 注入一致'
-	echo "uci -q set 'system.@system[0].timezone=CST-8'"
-	echo "uci -q set 'system.@system[0].zonename=Asia/Shanghai'"
+	echo '# 时区：默认北京时间（CST-8 / Asia/Shanghai），与 config_generate 注入一致'
+	echo "uci -q set 'system.@system[0].timezone=$TIMEZONE'"
+	echo "uci -q set 'system.@system[0].zonename=$ZONENAME'"
 	echo 'uci -q commit system'
 	echo 'exit 0'
 } > "$NTP_SEED"
 chmod +x "$NTP_SEED"
-info "已生成 $NTP_SEED（NTP=$NTP_SERVERS，时区=Asia/Shanghai）"
+info "已生成 $NTP_SEED（NTP=$NTP_SERVERS，时区=$TIMEZONE / $ZONENAME）"
 
 # ---- ③ 源码级频宽注入（逐条校验命中）----
 if [ -f "$WIFI_UC" ]; then
@@ -465,11 +487,18 @@ if [ -f "$CFG_FILE" ]; then
 	sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" "$CFG_FILE"
 	#修改默认主机名
 	sed -i "s/hostname='.*'/hostname='$WRT_NAME'/g" "$CFG_FILE"
-	#修改默认时区
-	sed -i "s/timezone='.*'/timezone='CST-8'/g" "$CFG_FILE"
-	sed -i "s/zonename='.*'/zonename='Asia\/Shanghai'/g" "$CFG_FILE"
+	# 时区 / NTP：逐条改写 generate_static_system() 的静态默认值，屏蔽 board.json
+	# 二次覆盖并做残留自检（旧 sed 匹配不到时静默返回 0，无法保证默认值生效）。
+	PATCH_DEFAULTS="$(cd "$(dirname "$0")" && pwd)/patch-system-defaults.py"
+	[ -f "$PATCH_DEFAULTS" ] || fail "缺少 $PATCH_DEFAULTS，无法注入默认时区 / NTP"
+	python3 "$PATCH_DEFAULTS" \
+		--file "$CFG_FILE" \
+		--timezone "$TIMEZONE" \
+		--zonename "$ZONENAME" \
+		--ntp-servers "$NTP_SERVERS" ||
+		fail "config_generate 时区 / NTP 注入失败（$CFG_FILE）"
 else
-	warn "未找到 $CFG_FILE：后台地址 / 主机名 / 时区的源码级注入已跳过"
+	fail "未找到 $CFG_FILE：无法注入默认 IP / 主机名 / 时区 / NTP"
 fi
 
 #配置文件修改

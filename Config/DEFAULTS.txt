@@ -58,4 +58,9 @@ WIFI_2G_WIDTH_WIFI7=40           # 2.4G 频宽（MHz）
 WIFI_5G_WIDTH_WIFI7=160          # 5G 频宽（MHz，5G 频段 802.11be 上限同为 160MHz）
 
 # ---- 系统时钟 ----
-NTP_SERVERS=ntp.tencent.com ntp.aliyun.com time.cloudflare.com   # NTP 服务器（空格分隔；首启写入 /etc/config/system 并清空上游默认列表）
+# 默认北京时间：TIMEZONE 为 POSIX 时区串（CST-8），ZONENAME 为 IANA 时区名（Asia/Shanghai）。
+# NTP 默认仅使用指定三节点（按顺序）：ntp.tencent.com / time.cloudflare.com / ntp.aliyun.com；
+# 构建期会清空上游默认 NTP 列表、改写 config_generate 并屏蔽 board.json 覆盖。
+TIMEZONE=CST-8                  # 系统时区偏移（与 ZONENAME 成对使用）
+ZONENAME=Asia/Shanghai          # 系统时区名
+NTP_SERVERS=ntp.tencent.com time.cloudflare.com ntp.aliyun.com   # NTP 服务器（空格分隔；默认三节点）

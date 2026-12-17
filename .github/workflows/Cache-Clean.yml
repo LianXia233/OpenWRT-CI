@@ -10,10 +10,16 @@ on:
   #   GitHub 会按 LRU 自动回收超配额缓存，需要彻底清理时手动触发本工作流即可。
   workflow_dispatch:
 
-permissions: write-all
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
-  GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+  TZ: Asia/Shanghai
 
 jobs:
   cleanup:
@@ -23,9 +29,9 @@ jobs:
       - name: 检出仓库代码
         uses: actions/checkout@v7
         with:
-          # 本工作流仅 workflow_dispatch 触发，不会走到 fork PR 场景；
-          # 显式授权只为与 WRT-CORE 保持一致，避免日后改动触发器时被静默拦截。
-          allow-unsafe-pr-checkout: true
+          fetch-depth: 1
 
       - name: 清理 Actions 缓存
-        run: gh cache delete --all
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash Scripts/ci/cache-clean.sh --all

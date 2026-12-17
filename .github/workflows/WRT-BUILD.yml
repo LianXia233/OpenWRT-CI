@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-# 手动编译入口（机型 × MT 模式 二选一；产物/Tag 嵌入 MT 模式）
+# 手动编译入口（机型 × MT 模式 二选一；产物/Tag 嵌入 MT 模式）。
+# 下拉选项受 GitHub Actions 限制必须静态列出，由 Scripts/ci/ci_config.py check
+# 与 .github/ci-config.json 做一致性校验；WRT_VARIANT / 源码默认分支 / 主题等
+# 全部由 ci_config.py resolve 推导，工作流不再内嵌 contains 优先级表达式。
 name: 手动编译固件
 
 on:
@@ -23,7 +26,7 @@ on:
           - X86-FM350
           # NetWiz 家族（仅组合变体）：母配置 + luci-app-netwiz + 可选 MT / FM350 组合
           # 注意：选 -NETWIZ-MT5700 时，下方 MT Mode 必须同步选为 MT5700，
-          # 否则校验步骤会拦截（防止产出名不副实的固件）。
+          # 否则 prepare 阶段的 ci_config.py 校验会直接拦截（防止产出名不副实的固件）。
           # -NETWIZ-MT5700M 组合已暂时禁用（MT5700M 不稳定，2026-10-07 起暂停）
           - H5000M-WIFI-YES-NETWIZ-MT5700
           - AP3000M-NETWIZ-MT5700
@@ -33,7 +36,7 @@ on:
           - X86-NETWIZ-FM350
           # H5000M 自用：母配置 + luci-app-netmonitor + luci-app-taygedo
           # 注意：选此项时，下方 MT Mode 必须同步选为 MT5700（本配置固定
-          # MT5700 方案，MT 层由 apply-mt-mode.sh 叠加），否则校验步骤会拦截
+          # MT5700 方案，MT 层由 apply-mt-mode.sh 叠加），否则校验直接拦截
           - H5000M-WIFI-YES-NETMONITOR
       SOURCE:
         description: '源码仓库'
@@ -45,16 +48,16 @@ on:
           - immortalwrt/immortalwrt
           - LiBwrt/openwrt-6.x
       BRANCH:
-        description: '源码分支'
-        default: 'master'
-        required: true
+        description: '源码分支（留空则使用该源码仓库默认分支）'
+        default: ''
+        required: false
         type: string
       PACKAGE:
         description: '手动追加插件包（多行请用换行隔开）'
         required: false
         type: string
       MT_MODE:
-        description: 'MT 插件模式（二选一，留空则不安装任何 MT 插件）'
+        description: 'MT 插件模式（二选一，NONE 则不安装任何 MT 插件）'
         default: 'MT5700'
         required: true
         type: choice
@@ -64,37 +67,68 @@ on:
           - NONE
       TEST:
         description: '仅生成配置文件，不编译固件。'
-        default: 'true'
+        default: true
         required: true
         type: boolean
 
-permissions: write-all
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.CONFIG }}-${{ inputs.SOURCE }}-${{ inputs.MT_MODE }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
 
 jobs:
+  prepare:
+    name: 校验并解析构建目标
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      config: ${{ steps.resolve.outputs.config }}
+      source: ${{ steps.resolve.outputs.source }}
+      branch: ${{ steps.resolve.outputs.branch }}
+      mt_mode: ${{ steps.resolve.outputs.mt_mode }}
+      variant: ${{ steps.resolve.outputs.variant }}
+      theme: ${{ steps.resolve.outputs.theme }}
+      repo: ${{ steps.resolve.outputs.repo }}
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: 从 ci-config.json 解析并校验
+        id: resolve
+        shell: bash
+        env:
+          INPUT_CONFIG: ${{ inputs.CONFIG }}
+          INPUT_SOURCE: ${{ inputs.SOURCE }}
+          INPUT_BRANCH: ${{ inputs.BRANCH }}
+          INPUT_MT_MODE: ${{ inputs.MT_MODE }}
+        run: |
+          set -euo pipefail
+          python3 Scripts/ci/ci_config.py resolve \
+            --config "${INPUT_CONFIG}" \
+            --source "${INPUT_SOURCE}" \
+            --branch "${INPUT_BRANCH}" \
+            --mt-mode "${INPUT_MT_MODE}" \
+            --format gha >> "$GITHUB_OUTPUT"
+
   build:
-    name: ${{inputs.CONFIG}}（MT 模式：${{inputs.MT_MODE}}）
+    name: ${{ inputs.CONFIG }}（MT 模式：${{ inputs.MT_MODE }}）
+    needs: prepare
     uses: ./.github/workflows/WRT-CORE.yml
     secrets: inherit
     with:
-      WRT_CONFIG: ${{inputs.CONFIG}}
-      WRT_THEME: vantage
-      WRT_REPO: https://github.com/${{inputs.SOURCE}}.git
-      WRT_BRANCH: ${{inputs.BRANCH}}
-      WRT_SOURCE: ${{inputs.SOURCE}}
-      WRT_PACKAGE: ${{inputs.PACKAGE}}
-      WRT_TEST: ${{inputs.TEST}}
-      # NONE / 其他 → 空字符串（不安装任何 MT 插件）
-      # MT5700M 已暂时禁用（2026-10-07 起），即使 API 手动传值也强制按空处理。
-      MT_MODE: ${{ inputs.MT_MODE == 'MT5700' && 'MT5700' || '' }}
-      # 归组标签（WRT_VARIANT）：按「产品/配置本身」判定，不按插件内容。
-      #   - NETMONITOR（H5000M 自用）优先判定 → 归「自用」，独立分类，
-      #     不进入公开 MT5700；
-      #   - NETWIZ 家族（含 -MT5700 / -MT5700M / -FM350 组合）→ 统一归「NetWiz」，
-      #     即使组合变体内部使用 MT / FM350 插件，也只属于 NetWiz 产品分类，
-      #     绝不进入 MT5700 / MT5700M / FM350；
-      #   - 其余 FM350 变体 → 归「FM350」；
-      #   - 其余（无变体）→ 由 WRT-CORE 按 MT_MODE 归组（MT5700 / MT5700M / BASE）。
-      # 写法要点：GHA 表达式中空字符串为 falsy，不能写成 `cond && '' || x`
-      # （空值会被 `||` 吞掉继续取右值），必须用显式嵌套三元链。
-      # 配置名（Config/*.txt / 下拉项）用全大写 NETWIZ，与既有 FM350 风格一致。
-      WRT_VARIANT: ${{ contains(inputs.CONFIG, 'NETMONITOR') && '自用' || (contains(inputs.CONFIG, 'NETWIZ') && 'NetWiz' || (contains(inputs.CONFIG, 'FM350') && 'FM350' || '')) }}
+      WRT_CONFIG: ${{ needs.prepare.outputs.config }}
+      WRT_THEME: ${{ needs.prepare.outputs.theme }}
+      WRT_REPO: ${{ needs.prepare.outputs.repo }}
+      WRT_BRANCH: ${{ needs.prepare.outputs.branch }}
+      WRT_SOURCE: ${{ needs.prepare.outputs.source }}
+      WRT_PACKAGE: ${{ inputs.PACKAGE }}
+      WRT_TEST: ${{ inputs.TEST }}
+      MT_MODE: ${{ needs.prepare.outputs.mt_mode }}
+      WRT_VARIANT: ${{ needs.prepare.outputs.variant }}

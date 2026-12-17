@@ -32,8 +32,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 CONFIG_FILE="./Config/$WRT_CONFIG.txt"
 
+# 统一使用北京时间（Asia/Shanghai），不依赖 runner 系统时区。
+export TZ="Asia/Shanghai"
+
 # ---- 基础标识 ---------------------------------------------------------------
-echo "WRT_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")" >> "$GITHUB_ENV"
+echo "WRT_DATE=$(date +"%y.%m.%d-%H.%M.%S")" >> "$GITHUB_ENV"
 echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}" >> "$GITHUB_ENV"
 echo "WRT_INFO=${WRT_SOURCE%%/*}" >> "$GITHUB_ENV"
 
@@ -72,13 +75,13 @@ WRT_FLAVOR="$(wrt_flavor_of "$WRT_CONFIG" "${MT_MODE:-}")"
 WRT_ARCH="$(wrt_arch_of_device "$WRT_DEVICE")"
 WRT_TAG_GROUP="$(wrt_tag_group_of "${WRT_VARIANT:-}" "${MT_MODE:-}")"
 
-# 编译日期（YY.MM.DD，TZ=UTC-8 即北京时间）：同时用于固件文件名的日期段与
+# 编译日期（YY.MM.DD，TZ=Asia/Shanghai 即北京时间）：同时用于固件文件名的日期段与
 # Release Tag 的日期段，二者严格同源。
 # luci-app-online-upgrade 的 version::pick() 会从资产名取「最后一个点分数字」
 # 当版本号，只有 YY.MM.DD / YYYY.MM.DD 才会被 is_date_tag() 认作日期型版本，
 # 进而与本机 SNAPSHOT 固件的构建日期正确比较新/旧；写成 20261109（无点）或
 # 完全不带日期都识别不到，只能退化成按 Release 发布时间判断，甚至误判降级。
-WRT_DATE_SHORT="$(TZ=UTC-8 date +"%y.%m.%d")"
+WRT_DATE_SHORT="$(date +"%y.%m.%d")"
 WRT_RELEASE_TAG="$(wrt_release_tag_of "$WRT_TAG_GROUP" "$WRT_DATE_SHORT")"
 
 for kv in \

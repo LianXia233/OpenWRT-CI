@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-# 定时自动编译：每周一 05:00 CST 同时构建 AP3000M 的两种 MT 配置
-# （原 AP3000M-AUTO，重命名并改为 MT5700 / MT5700M 双矩阵并行）
-#   MT5700  —— 仅 luci-app-mt5700
-#   MT5700M —— luci-app-mt5700m + sms-tool_q + ubus-at-daemon
-# 产物文件名与 Release Tag 均嵌入 MT 模式，可并存区分。
+# 定时自动编译：AP3000M（MT5700 方案）。
+# 构建矩阵来自 .github/ci-config.json（workflow=AP3000M-MT-AUTO），本文件只做编排。
 # 注意：MT5700M 变体自 2026-10-07 起暂时禁用（不稳定），当前仅编译 MT5700。
 name: AP3000M 定时编译（MT 双配置）
 
@@ -25,33 +22,52 @@ on:
         required: false
         type: string
 
-permissions: write-all
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
 
 jobs:
+  matrix:
+    name: 生成编译矩阵
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.generate.outputs.matrix }}
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: 从 ci-config.json 生成矩阵
+        id: generate
+        shell: bash
+        run: |
+          set -euo pipefail
+          matrix="$(python3 Scripts/ci/ci_config.py matrix --workflow "AP3000M-MT-AUTO")"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+
   build:
-    name: ${{ matrix.CONFIG }}（${{ matrix.MT_MODE }} 方案）
+    name: ${{ matrix.CONFIG }}（${{ matrix.MT_MODE || 'NONE' }} 方案）
+    needs: matrix
     strategy:
       fail-fast: false
-      matrix:
-        CONFIG: [AP3000M]
-        # 本机型源码取自 VIKINGYFY/immortalwrt 的 owrt 分支（该仓库无 master 分支）
-        SOURCE: [VIKINGYFY/immortalwrt]
-        BRANCH: [owrt]
-        # 同时编译两种 MT 配置（严格互斥，由 Apply/VerifyMTMode 保证）
-        # MT5700M 变体不稳定，自 2026-10-07 起暂时禁用，当前仅编译 MT5700
-        MT_MODE: [MT5700]
-
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     uses: ./.github/workflows/WRT-CORE.yml
     secrets: inherit
     with:
       WRT_CONFIG: ${{ matrix.CONFIG }}
-
-      WRT_THEME: vantage
-
+      WRT_THEME: ${{ matrix.THEME }}
       WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
       WRT_BRANCH: ${{ matrix.BRANCH }}
       WRT_SOURCE: ${{ matrix.SOURCE }}
-
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
-      WRT_TEST: 'false'
+      WRT_TEST: false
       MT_MODE: ${{ matrix.MT_MODE }}
+      WRT_VARIANT: ${{ matrix.VARIANT }}

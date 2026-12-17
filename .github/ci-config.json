@@ -1,0 +1,202 @@
+{
+  "schema": 1,
+  "description": "OpenWRT-CI 的唯一 CI 配置来源：构建矩阵、源码仓库→分支映射、编译配置元数据与默认系统参数；工作流只做编排。",
+  "settings": {
+    "runs_on": "ubuntu-26.04",
+    "theme": "vantage",
+    "timezone": "Asia/Shanghai",
+    "default_timezone": "CST-8",
+    "default_zonename": "Asia/Shanghai",
+    "default_ntp_servers": [
+      "ntp.tencent.com",
+      "time.cloudflare.com",
+      "ntp.aliyun.com"
+    ]
+  },
+  "sources": {
+    "VIKINGYFY/immortalwrt": { "branch": "owrt" },
+    "immortalwrt/immortalwrt": { "branch": "master" },
+    "LiBwrt/openwrt-6.x": { "branch": "master" }
+  },
+  "configs": [
+    {
+      "name": "H5000M-WIFI-YES",
+      "device": "H5000M",
+      "arch": "aarch64",
+      "variant": "",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "MT5700",
+      "allowed_mt_modes": ["MT5700", ""],
+      "manual": true,
+      "workflows": ["H5000M-MT-AUTO"]
+    },
+    {
+      "name": "AP3000M",
+      "device": "AP3000M",
+      "arch": "aarch64",
+      "variant": "",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "MT5700",
+      "allowed_mt_modes": ["MT5700", ""],
+      "manual": true,
+      "workflows": ["AP3000M-MT-AUTO"]
+    },
+    {
+      "name": "X86",
+      "device": "X86",
+      "arch": "x86-64",
+      "variant": "",
+      "source": "immortalwrt/immortalwrt",
+      "mt_mode": "MT5700",
+      "allowed_mt_modes": ["MT5700", ""],
+      "manual": true,
+      "workflows": ["X86-MT-AUTO"]
+    },
+    {
+      "name": "H5000M-WIFI-YES-FM350",
+      "device": "H5000M",
+      "arch": "aarch64",
+      "variant": "FM350",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "",
+      "allowed_mt_modes": ["", "MT5700"],
+      "manual": true,
+      "workflows": ["FM350-AUTO"]
+    },
+    {
+      "name": "AP3000M-FM350",
+      "device": "AP3000M",
+      "arch": "aarch64",
+      "variant": "FM350",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "",
+      "allowed_mt_modes": ["", "MT5700"],
+      "manual": true,
+      "workflows": ["FM350-AUTO"]
+    },
+    {
+      "name": "X86-FM350",
+      "device": "X86",
+      "arch": "x86-64",
+      "variant": "FM350",
+      "source": "immortalwrt/immortalwrt",
+      "mt_mode": "",
+      "allowed_mt_modes": ["", "MT5700"],
+      "manual": true,
+      "workflows": ["FM350-AUTO"]
+    },
+    {
+      "name": "H5000M-WIFI-YES-NETWIZ-MT5700",
+      "device": "H5000M",
+      "arch": "aarch64",
+      "variant": "NetWiz",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "MT5700",
+      "allowed_mt_modes": ["MT5700"],
+      "manual": true,
+      "workflows": ["NetWiz-AUTO"]
+    },
+    {
+      "name": "AP3000M-NETWIZ-MT5700",
+      "device": "AP3000M",
+      "arch": "aarch64",
+      "variant": "NetWiz",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "MT5700",
+      "allowed_mt_modes": ["MT5700"],
+      "manual": true,
+      "workflows": ["NetWiz-AUTO"]
+    },
+    {
+      "name": "X86-NETWIZ-MT5700",
+      "device": "X86",
+      "arch": "x86-64",
+      "variant": "NetWiz",
+      "source": "immortalwrt/immortalwrt",
+      "mt_mode": "MT5700",
+      "allowed_mt_modes": ["MT5700"],
+      "manual": true,
+      "workflows": ["NetWiz-AUTO"]
+    },
+    {
+      "name": "H5000M-WIFI-YES-NETWIZ-MT5700M",
+      "device": "H5000M",
+      "arch": "aarch64",
+      "variant": "NetWiz",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "MT5700M",
+      "allowed_mt_modes": ["MT5700M"],
+      "manual": false,
+      "workflows": [],
+      "disabled_reason": "MT5700M 变体自 2026-10-07 起暂时禁用（不稳定）"
+    },
+    {
+      "name": "AP3000M-NETWIZ-MT5700M",
+      "device": "AP3000M",
+      "arch": "aarch64",
+      "variant": "NetWiz",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "MT5700M",
+      "allowed_mt_modes": ["MT5700M"],
+      "manual": false,
+      "workflows": [],
+      "disabled_reason": "MT5700M 变体自 2026-10-07 起暂时禁用（不稳定）"
+    },
+    {
+      "name": "X86-NETWIZ-MT5700M",
+      "device": "X86",
+      "arch": "x86-64",
+      "variant": "NetWiz",
+      "source": "immortalwrt/immortalwrt",
+      "mt_mode": "MT5700M",
+      "allowed_mt_modes": ["MT5700M"],
+      "manual": false,
+      "workflows": [],
+      "disabled_reason": "MT5700M 变体自 2026-10-07 起暂时禁用（不稳定）"
+    },
+    {
+      "name": "H5000M-WIFI-YES-NETWIZ-FM350",
+      "device": "H5000M",
+      "arch": "aarch64",
+      "variant": "NetWiz",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "",
+      "allowed_mt_modes": ["", "MT5700"],
+      "manual": true,
+      "workflows": ["NetWiz-AUTO"]
+    },
+    {
+      "name": "AP3000M-NETWIZ-FM350",
+      "device": "AP3000M",
+      "arch": "aarch64",
+      "variant": "NetWiz",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "",
+      "allowed_mt_modes": ["", "MT5700"],
+      "manual": true,
+      "workflows": ["NetWiz-AUTO"]
+    },
+    {
+      "name": "X86-NETWIZ-FM350",
+      "device": "X86",
+      "arch": "x86-64",
+      "variant": "NetWiz",
+      "source": "immortalwrt/immortalwrt",
+      "mt_mode": "",
+      "allowed_mt_modes": ["", "MT5700"],
+      "manual": true,
+      "workflows": ["NetWiz-AUTO"]
+    },
+    {
+      "name": "H5000M-WIFI-YES-NETMONITOR",
+      "device": "H5000M",
+      "arch": "aarch64",
+      "variant": "自用",
+      "source": "VIKINGYFY/immortalwrt",
+      "mt_mode": "MT5700",
+      "allowed_mt_modes": ["MT5700"],
+      "manual": true,
+      "workflows": ["H5000M-NETMONITOR-AUTO"]
+    }
+  ]
+}

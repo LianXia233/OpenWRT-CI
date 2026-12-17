@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-# 云编译公用核心（被 WRT-BUILD / H5000M-MT-AUTO / AP3000M-MT-AUTO / X86-MT-AUTO 调用）
+# 云编译公用核心（被 WRT-BUILD 与各 *-AUTO.yml 定时/手动入口调用）
 name: 固件编译核心（公共）
 
 on:
@@ -50,7 +50,8 @@ on:
         type: string
       WRT_TEST:
         required: false
-        type: string
+        type: boolean
+        default: false
       # MT 插件模式（独立配置层，全机型复用）：
       #   ""      —— 不安装任何 MT 插件（默认，保持普通 CI 行为）
       #   MT5700  —— 仅 luci-app-mt5700（方案 B）
@@ -75,7 +76,11 @@ on:
       TAYGEDO_TOKEN:
         required: false
 
+permissions:
+  contents: write
+
 env:
+  TZ: Asia/Shanghai
   GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
   WRT_CONFIG: ${{inputs.WRT_CONFIG}}
   WRT_THEME: ${{inputs.WRT_THEME}}

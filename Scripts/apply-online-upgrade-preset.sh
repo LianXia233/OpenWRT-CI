@@ -29,6 +29,9 @@
 
 set -euo pipefail
 
+# 统一使用北京时间（Asia/Shanghai），不依赖 runner / 本机系统时区。
+export TZ="Asia/Shanghai"
+
 # 命名规则真源：与 WRT-CORE 的变量初始化、打包重命名共用同一份推导，
 # 不再各自维护一份「约定一致」的副本。
 PRESET_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -132,7 +135,7 @@ grep -qF "option tag_rule '${TAG_RULE}'" "$TARGET" || {
 # 版本：三仓库变量名不统一（Qmodem/H5000M 用 WRT_DATE_DOT，本仓库用
 # WRT_DATE_SHORT），逐个尝试并校验 YY.MM.DD 形状，都缺失时 UTC+8 现算兜底。
 FW_VERSION=""
-for cand in "${WRT_DATE_DOT:-}" "${WRT_DATE_SHORT:-}" "$(TZ=UTC-8 date +'%y.%m.%d')"; do
+for cand in "${WRT_DATE_DOT:-}" "${WRT_DATE_SHORT:-}" "$(date +'%y.%m.%d')"; do
 	case "$cand" in
 		[0-9][0-9].[0-9][0-9].[0-9][0-9]) FW_VERSION="$cand"; break ;;
 	esac
@@ -149,7 +152,7 @@ FW_ARCH="${WRT_ARCH:-aarch64}"
 
 # 完整编译时间：精确到秒，显式标注 UTC+8（Asia/Shanghai）时区。
 # 本地手跑缺失 TZ 数据时用 date -u 的 UTC 时间并标 +00:00。
-if FW_BUILD_TIME="$(TZ=UTC-8 date +'%Y-%m-%dT%H:%M:%S+08:00' 2>/dev/null)" && [ -n "$FW_BUILD_TIME" ]; then
+if FW_BUILD_TIME="$(date +'%Y-%m-%dT%H:%M:%S+08:00' 2>/dev/null)" && [ -n "$FW_BUILD_TIME" ]; then
 	:
 else
 	FW_BUILD_TIME="$(date -u +'%Y-%m-%dT%H:%M:%S+00:00')"
@@ -162,7 +165,7 @@ fi
 #      同秒并行的概率极低，且格式稳定可比较。
 # 存的是「序号令牌」而非从 1 计数的当天序号——后者需共享计数器，
 # 并发下反而更易冲突；令牌方案满足可重复 + 不冲突，且能排序看当天先后。
-FW_BUILD_SEQ="seq-${GITHUB_RUN_ID:-$(TZ=UTC-8 date +'%Y%m%d%H%M%S' 2>/dev/null || date -u +'%Y%m%d%H%M%S')}"
+FW_BUILD_SEQ="seq-${GITHUB_RUN_ID:-$(date +'%Y%m%d%H%M%S' 2>/dev/null || date -u +'%Y%m%d%H%M%S')}"
 
 FW_MARKER_DIR="./files/etc/online-upgrade"
 FW_MARKER="$FW_MARKER_DIR/firmware-version"

@@ -94,7 +94,7 @@ sudo -E apt -yqq install dos2unix libfuse-dev ccache
 
 # 上游 check_system() 的代号白名单只到 noble，26.04 会直接 exit 1；
 # 注入兼容补丁，把脚本内代号映射为已验证的 noble 参数集（补丁幂等）。
-python3 "$GITHUB_WORKSPACE/.github/scripts/patch-init-env.py"
+python3 "$GITHUB_WORKSPACE/Scripts/ci/patch-init-env.py"
 
 # 上游脚本第一步是 `apt full-upgrade -y`：每天全量升级宿主，下载量大、版本还随
 # 镜像漂移，而托管 runner 镜像本身已是近期更新，apt install 也会按需升级依赖，

@@ -1,27 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-# NetWiz 变体统一编译入口：一份 workflow 覆盖全部机型的 NetWiz 家族配置
+# NetWiz 变体统一编译入口：构建矩阵来自 .github/ci-config.json
+# （workflow=NetWiz-AUTO），本文件只做编排。
 #
 # 与 XXX-MT-AUTO 系列的关系：
 #   - 配置层改用 Config/<机型>-NETWIZ*.txt（母配置板级定义 + luci-app-netwiz 段）
-#   - 矩阵覆盖 NetWiz 家族三种组合（纯 NetWiz 已移除，仅保留组合变体），共 9 个 job：
-#       NetWiz + MT5700    MT_MODE=MT5700（MT 层由 apply-mt-mode.sh 叠加）
-#       NetWiz + MT5700M   MT_MODE=MT5700M（自 2026-10-07 起暂时禁用：不稳定）
-#       NetWiz + FM350     MT_MODE 留空
-#   - 归组：NetWiz 家族统一归组「NetWiz」——NetWiz 是独立产品分类，
-#     即使组合变体内部使用 MT / FM350 插件，也只属于 NetWiz，
-#     绝不进入 MT5700 / MT5700M / FM350 等其他分类。
-#   - MT_MODE 不能内嵌进配置文件：apply-mt-mode.sh 在空模式时会显式禁用全部
-#     MT 包，fetch-packages.sh 的 FOLD_MT5700M（MT5700M 的 Rust 后端折叠）也必须
-#     由 MT_MODE=MT5700M 驱动 —— MT 选择必须走独立配置层。
-#
-# 矩阵用 include 而非笛卡尔积：三个机型的源码上游不同（H5000M / AP3000M 取
-# VIKINGYFY/immortalwrt 的 owrt 分支，X86 取 immortalwrt/immortalwrt 的 master
-# 分支），必须逐项绑定，不能交叉组合。
-#
-# 配置名保留机型前缀：WRT-CORE.yml 的 AP3000M 专属步骤（EEPROM 注入、
-# AirPi Rust 后端预编译）靠 contains 子串匹配，改名会让它们静默失配。
+#   - 当前矩阵覆盖 6 项：3 个 NetWiz + MT5700（MT_MODE=MT5700），
+#     3 个 NetWiz + FM350（MT_MODE 留空）；NetWiz + MT5700M 暂时禁用
+#   - 归组统一 WRT_VARIANT=NetWiz（独立产品分类，不进入 MT5700 / FM350 组）
+#   - 配置名保留机型前缀：WRT-CORE.yml 的 AP3000M 专属步骤靠 contains 匹配
 name: NetWiz 变体定时编译
 
 on:
@@ -45,56 +33,52 @@ on:
         required: false
         type: boolean
 
-permissions: write-all
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
 
 jobs:
+  matrix:
+    name: 生成编译矩阵
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.generate.outputs.matrix }}
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: 从 ci-config.json 生成矩阵
+        id: generate
+        shell: bash
+        run: |
+          set -euo pipefail
+          matrix="$(python3 Scripts/ci/ci_config.py matrix --workflow "NetWiz-AUTO")"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.CONFIG }}（NetWiz 家族）
+    needs: matrix
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # ---- NetWiz + MT5700（MT 层由 MT_MODE 驱动）----
-          - CONFIG: H5000M-WIFI-YES-NETWIZ-MT5700
-            SOURCE: VIKINGYFY/immortalwrt
-            BRANCH: owrt
-            MT: MT5700
-          - CONFIG: AP3000M-NETWIZ-MT5700
-            SOURCE: VIKINGYFY/immortalwrt
-            BRANCH: owrt
-            MT: MT5700
-          - CONFIG: X86-NETWIZ-MT5700
-            SOURCE: immortalwrt/immortalwrt
-            BRANCH: master
-            MT: MT5700
-          # ---- NetWiz + MT5700M（暂时禁用：不稳定，2026-10-07 起暂停）----
-          # ---- NetWiz + FM350（MT_MODE 留空）----
-          - CONFIG: H5000M-WIFI-YES-NETWIZ-FM350
-            SOURCE: VIKINGYFY/immortalwrt
-            BRANCH: owrt
-          - CONFIG: AP3000M-NETWIZ-FM350
-            SOURCE: VIKINGYFY/immortalwrt
-            BRANCH: owrt
-          - CONFIG: X86-NETWIZ-FM350
-            SOURCE: immortalwrt/immortalwrt
-            BRANCH: master
-
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     uses: ./.github/workflows/WRT-CORE.yml
     secrets: inherit
     with:
       WRT_CONFIG: ${{ matrix.CONFIG }}
-
-      WRT_THEME: vantage
-
+      WRT_THEME: ${{ matrix.THEME }}
       WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
       WRT_BRANCH: ${{ matrix.BRANCH }}
       WRT_SOURCE: ${{ matrix.SOURCE }}
-
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
       WRT_TEST: ${{ inputs.TEST }}
-      # MT 层由矩阵项的 MT 字段驱动（未写 MT 的项为空 → 不装 MT 插件）
-      MT_MODE: ${{ matrix.MT || '' }}
-      # NetWiz 家族统一归组「NetWiz」：NetWiz 是独立产品分类，即使组合变体
-      # 内含 MT / FM350 插件也只属于 NetWiz，不进入 MT5700 / MT5700M / FM350 分类。
-      # 文件名内的组合区分（NetWiz-MT5700 等）由 WRT-CORE 按配置名推导。
-      WRT_VARIANT: NetWiz
+      MT_MODE: ${{ matrix.MT_MODE }}
+      WRT_VARIANT: ${{ matrix.VARIANT }}

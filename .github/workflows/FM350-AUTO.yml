@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-# FM350 变体统一编译入口：一份 workflow 覆盖全部机型的 FM350 配置
+# FM350 变体统一编译入口：构建矩阵来自 .github/ci-config.json
+# （workflow=FM350-AUTO），本文件只做编排。
 #
 # 与 XXX-MT-AUTO 系列的关系：
 #   - 配置层改用 Config/<机型>-FM350.txt（母配置板级定义 + luci-app-fm350 段）
 #   - MT_MODE 留空：FM350 走 RNDIS 数据通道，不装 MT5700 / MT5700M 插件
-#   - 传 WRT_VARIANT=FM350，产物文件名末尾追加 "-FM350" 以便与母配置区分
-#
-# 矩阵用 include 而非笛卡尔积：三个机型的 FM350 配置虽同名后缀，但源码上游不同
-# （H5000M / AP3000M 取 VIKINGYFY/immortalwrt 的 owrt 分支，X86 取
-# immortalwrt/immortalwrt 的 master 分支），必须逐项绑定，不能交叉组合。
-#
-# 配置名保留机型前缀：WRT-CORE.yml 的 AP3000M 专属步骤（EEPROM 注入、
-# AirPi Rust 后端预编译）靠 contains 子串匹配，改名会让它们静默失配。
+#   - WRT_VARIANT=FM350，产物文件名末尾追加 "-FM350" 以便与母配置区分
+#   - 矩阵逐项绑定机型与源码上游（H5000M / AP3000M → VIKINGYFY@owrt，
+#     X86 → immortalwrt@master），不允许交叉组合
+#   - 配置名保留机型前缀：WRT-CORE.yml 的 AP3000M 专属步骤靠 contains 匹配
 name: FM350 变体定时编译
 
 on:
@@ -37,39 +34,52 @@ on:
         required: false
         type: boolean
 
-permissions: write-all
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
 
 jobs:
+  matrix:
+    name: 生成编译矩阵
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.generate.outputs.matrix }}
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: 从 ci-config.json 生成矩阵
+        id: generate
+        shell: bash
+        run: |
+          set -euo pipefail
+          matrix="$(python3 Scripts/ci/ci_config.py matrix --workflow "FM350-AUTO")"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.CONFIG }}（FM350 变体）
+    needs: matrix
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - CONFIG: H5000M-WIFI-YES-FM350
-            SOURCE: VIKINGYFY/immortalwrt
-            BRANCH: owrt
-          - CONFIG: AP3000M-FM350
-            SOURCE: VIKINGYFY/immortalwrt
-            BRANCH: owrt
-          - CONFIG: X86-FM350
-            SOURCE: immortalwrt/immortalwrt
-            BRANCH: master
-
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     uses: ./.github/workflows/WRT-CORE.yml
     secrets: inherit
     with:
       WRT_CONFIG: ${{ matrix.CONFIG }}
-
-      WRT_THEME: vantage
-
+      WRT_THEME: ${{ matrix.THEME }}
       WRT_REPO: https://github.com/${{ matrix.SOURCE }}.git
       WRT_BRANCH: ${{ matrix.BRANCH }}
       WRT_SOURCE: ${{ matrix.SOURCE }}
-
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
       WRT_TEST: ${{ inputs.TEST }}
-      # FM350 变体不装 MT 插件
-      MT_MODE: ''
-      # 产物文件名区分标记
-      WRT_VARIANT: FM350
+      MT_MODE: ${{ matrix.MT_MODE }}
+      WRT_VARIANT: ${{ matrix.VARIANT }}

@@ -1,5 +1,55 @@
 # 更新日志
 
+## [2026-12-17] 解耦规范化 CI 配置，加固北京时间与三节点 NTP 默认值
+
+### 背景
+
+- 构建矩阵散落在 6 个 `*-AUTO.yml` 中，`WRT-BUILD.yml` 内嵌 `CONFIG`/`SOURCE`
+  静态下拉项和复杂的 `contains` 优先级表达式；新增机型 / 变体需要改多处 YAML。
+- `Auto-Clean.yml` / `Cache-Clean.yml` 仍在工作流里内联大段 shell；CI 脚本分散在
+  `Scripts/ci/` 与 `.github/scripts/` 两处；清理脚本仅支持单组模式。
+- 时区 / NTP 之前只在 `apply-build-settings.sh` 用 `sed` 改 `config_generate`
+  的两行时区（匹配不到也会静默返回 0），未改写 `config_generate` 的默认 NTP 列表，
+  也未屏蔽 `board.json` 的时区 / NTP 二次覆盖；`DEFAULTS.txt` 的 NTP 顺序与要求不一致，
+  时间计算仍硬编码 `TZ=UTC-8`。
+
+### 变更
+
+- 新增 `.github/ci-config.json` 作为唯一配置来源（构建矩阵、源码→分支映射、
+  16 个配置的机型/架构/归组/允许的 MT 模式、默认主题/时区/NTP）。
+  新增 `Scripts/ci/ci_config.py`：`matrix` 生成自动矩阵、`resolve` 校验并解析
+  手动构建目标、`check` 校验配置与 `Config/*.txt` / `WRT-BUILD.yml` 下拉项 /
+  `Config/DEFAULTS.txt` 的一致性。
+- 6 个自动工作流改为「轻量 `matrix` job + `WRT-CORE`」，不再硬编码矩阵；
+  `WRT-BUILD.yml` 新增 `prepare` job 由 `ci_config.py resolve` 校验目标并推导
+  `WRT_VARIANT` / 默认分支 / 主题；`BRANCH` 留空自动取源码默认分支。
+- 工作流规范化：`WRT_TEST` 改为 `boolean`；统一 `permissions`（显式最小权限）、
+  `concurrency`、顶层 `TZ: Asia/Shanghai`；`WRT-CORE` 声明 `contents: write` 与 `TZ`。
+- CI 脚本统一归位 `Scripts/ci/`（`.github/scripts/patch-init-env.py` 迁移）；
+  `clean-old-releases.sh` 扩展 `--group/--keep-latest/--all`（保留新旧 Tag 归组兼容）；
+  新增 `clean-workflow-runs.sh`、`cache-clean.sh`；`Auto-Clean.yml` / `Cache-Clean.yml`
+  改为调用脚本；命名守卫工作流新增 CI 配置一致性校验并覆盖相关路径触发。
+- `Config/DEFAULTS.txt` 新增 `TIMEZONE=CST-8` / `ZONENAME=Asia/Shanghai`，
+  `NTP_SERVERS` 固定为 `ntp.tencent.com time.cloudflare.com ntp.aliyun.com`；
+  `apply-build-settings.sh` 对时区 / NTP 做严格校验并把生效值写入 `GITHUB_ENV`。
+- 新增 `Scripts/patch-system-defaults.py`：改写上游 `config_generate` 的静态时区与
+  NTP 默认值（仅保留三台）、屏蔽 `board.json` 覆盖、校验无其他 NTP 残留并做 `sh -n`；
+  `apply-build-settings.sh` 改用该脚本替代裸 `sed`；首启 `99zz-ntp-defaults` 同步使用
+  `TIMEZONE` / `ZONENAME` / `NTP_SERVERS`，清空上游与 DHCP NTP。
+- `init-build-vars.sh` 与 `apply-online-upgrade-preset.sh` 统一 `TZ=Asia/Shanghai`，
+  不再硬编码 `TZ=UTC-8`。产物文件名、Release Tag 与在线升级预设命名规则未改动。
+- 「自用」配置保持独立区分：`H5000M-WIFI-YES-NETMONITOR` 独立每日工作流、
+  `variant=自用`（Release 分组 / Tag 前缀「自用」）、固件模组段 `SelfUse`，
+  不进入公开 MT5700 / NetWiz / FM350 分类；`ci_config.py check` 强制校验该归组约定。
+
+### 验证
+
+- `python3 Scripts/ci/ci_config.py check` 通过；`matrix` / `resolve` 各组合输出校验通过。
+- 产物命名守卫 `verify-artifact-naming.sh` 与基线逐字节一致；全部工作流 YAML 解析、
+  `bash -n`、`shellcheck -S error`、`actionlint` 通过。
+- `patch-system-defaults.py` 在 `immortalwrt/immortalwrt@master` 与
+  `VIKINGYFY/immortalwrt@owrt` 的 `config_generate` 样本上实测通过（含幂等重跑）。
+
 ## [2026-12-07] 修复 Wi-Fi 名称 / 地区码等无线默认值注入失败
 
 ### 背景

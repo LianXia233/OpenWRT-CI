@@ -11,7 +11,8 @@
 # 校验内容：枚举 16 个配置 × 3 种 MT_MODE × 4 种 WRT_VARIANT = 192 组组合
 # （含已禁用的 MT5700M / NetWiz-MT5700M），对每组推导全部命名变量、15 个
 # 代表性编译输出文件的重命名结果、上传白名单 glob、校验文件命名与在线升级
-# 预设，与重构前快照逐字节比对。
+# 预设，与重构前快照逐字节比对；同时校验 .github/ci-config.json 与各工作流 /
+# Config/DEFAULTS.txt 的一致性。
 name: 产物命名守卫
 
 on:
@@ -21,19 +22,22 @@ on:
       - 'Scripts/ci/**'
       - 'Scripts/apply-online-upgrade-preset.sh'
       - 'Scripts/apply-build-settings.sh'
-      - '.github/workflows/WRT-CORE.yml'
-      - '.github/workflows/verify-artifact-naming.yml'
+      - '.github/ci-config.json'
+      - '.github/workflows/**'
   pull_request:
     paths:
       - 'Scripts/ci/**'
       - 'Scripts/apply-online-upgrade-preset.sh'
       - 'Scripts/apply-build-settings.sh'
-      - '.github/workflows/WRT-CORE.yml'
-      - '.github/workflows/verify-artifact-naming.yml'
+      - '.github/ci-config.json'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  TZ: Asia/Shanghai
 
 jobs:
   verify:
@@ -42,6 +46,9 @@ jobs:
     steps:
       - name: 检出仓库代码
         uses: actions/checkout@v7
+
+      - name: 校验 CI 配置一致性
+        run: python3 Scripts/ci/ci_config.py check
 
       - name: 比对产物命名基线
         run: |
