@@ -52,6 +52,11 @@
 - `patch-system-defaults.py` 在 `immortalwrt/immortalwrt@master` 与
   `VIKINGYFY/immortalwrt@owrt` 的 `config_generate` 样本上实测通过（含幂等重跑）。
 
+### CI 失败修复（配置漂移）
+
+- `Config/GENERAL.txt` 移除 `CONFIG_PACKAGE_proto-bonding=y`：上游 `immortalwrt` 主树与
+  packages feed 已无 `proto-bonding` 包，避免 `defconfig` 阶段出现无效请求。
+
 ## [2026-12-07] 修复 Wi-Fi 名称 / 地区码等无线默认值注入失败
 
 ### 背景
