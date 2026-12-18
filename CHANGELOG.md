@@ -57,6 +57,16 @@
 - `Config/GENERAL.txt` 移除 `CONFIG_PACKAGE_proto-bonding=y`：上游 `immortalwrt` 主树与
   packages feed 已无 `proto-bonding` 包，避免 `defconfig` 阶段出现无效请求。
 
+### CI 失败修复（定时触发布尔输入）
+
+- 现象：`H5000M 自用定时编译` 等定时运行约 1 分钟后失败，仅「生成编译矩阵」成功，
+  `WRT-CORE` 编译任务未创建。
+- 根因：`WRT-CORE.yml` 的 `WRT_TEST` 输入改为 `boolean` 后，各带 `TEST` 手动输入的
+  入口仍直接传 `${{ inputs.TEST }}`；定时（`schedule`）触发时 `inputs.TEST` 为空字符串，
+  与 `boolean` 类型不匹配，可复用工作流调用任务在调度阶段即无法创建。
+- 修复：`H5000M-NETMONITOR-AUTO`、`FM350-AUTO`、`NetWiz-AUTO`、`X86-MT-AUTO`、
+  `WRT-BUILD` 统一改为 `WRT_TEST: ${{ inputs.TEST || false }}`。
+
 ## [2026-12-07] 修复 Wi-Fi 名称 / 地区码等无线默认值注入失败
 
 ### 背景

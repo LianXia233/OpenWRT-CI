@@ -76,6 +76,9 @@ jobs:
       WRT_BRANCH: ${{ matrix.BRANCH }}
       WRT_SOURCE: ${{ matrix.SOURCE }}
       WRT_PACKAGE: ${{ inputs.PACKAGE }}
-      WRT_TEST: ${{ inputs.TEST }}
+      # inputs.TEST 仅在 workflow_dispatch 下有值；schedule 事件下为空字符串，
+      # 直接传给 boolean 类型输入会因类型不匹配导致可复用工作流调用任务无法创建，
+      # 因此用 `|| false` 兜底为布尔值。
+      WRT_TEST: ${{ inputs.TEST || false }}
       MT_MODE: ${{ matrix.MT_MODE }}
       WRT_VARIANT: ${{ matrix.VARIANT }}
