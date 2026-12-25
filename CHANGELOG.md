@@ -1,5 +1,29 @@
 # 更新日志
 
+## [2026-12-25] 重构仓库文档体系与视觉横幅，校准当前构建与插件状态
+
+### 文档更新
+
+- 全新设计 `docs/assets/readme-banner.svg` 矢量横幅，重构 `README.md` 首屏徽章、快速导航、平台/变体矩阵、镜像后缀速查、刷机指引、定时与维护工作流表、Release 命名规范与 FAQ；使用显式 HTML 锚点避免 GitHub 标题 slug 失效。
+- 新增两篇专题文档，将原 README 中大段内嵌实现细节与操作指南解耦到独立页面：
+  - `docs/build-system.md`：CI 配置解耦架构、`WRT-CORE` 生命周期、Rust/Go Runner 侧预编译、`taygedo` / `honk` / `daeuniverse` 配置驱动与 BTF/feed 约束、命名真源与守卫、在线升级预设生成原理及本地自检命令。
+  - `docs/customization.md`：`DEFAULTS.txt` 修改约束、追加与开启软件包、在线升级调优、新增配置的完整登记步骤与 fork 脱敏清单。
+- 在线升级专题补充了 `/etc/online-upgrade/firmware-version` 固件版本标记说明。
+
+### 事实校准（原 README 与仓库现状不一致处）
+
+- 开源许可更正为仓库实际的 **MIT License**（原 README 徽章与页脚误写为 GPL-3.0）。
+- `MT5700M` 与 `*-NETWIZ-MT5700M` 标记为 2026-10-07 起暂停（`manual: false`），手动 `MT_MODE` 更正为仅 `MT5700` / `NONE`；补充 `FM350` / `NetWiz-FM350` 的 `allowed_mt_modes` 真实约束与 `mt_mode` 默认值。
+- 插件矩阵更正：`daeuniverse` 自 2026-12-06 在自用配置暂停编译，`honk` 自 2026-11-18 禁用；`taygedo` 默认仅自用配置内置；Tailscale 更正为「预置包源码、默认未勾选」而非默认内置；X86 风扇控制不再标注为「包含」。
+- 在线升级预设更正为 v2.7 字段结构：`tag='latest'` + 独立的 `tag_rule='^<归组>-'`（替换旧的 `latest@^组-` 写法），并补全 `tag_rule` 配置项说明。
+- 手动编译参数说明补充 `TEST` 默认 `true`（仅生成配置不编译固件）与手动 `SOURCE` 下拉默认 `immortalwrt/immortalwrt` 的注意事项。
+- 本地命名基线比对命令补上过滤基线顶部 `#` 注释行的步骤（与 `verify-artifact-naming.yml` 实际逻辑一致）；新增 `Auto-Clean` 手动默认参数会删除全部 Release 的风险警示。
+- 产物文件名格式更正为五段 `<机型>-<模组段>-<架构>-<编译日期>-<固件类型>`，示例对齐真实 Release 资产命名。
+
+### 验证
+
+- 仅改动文档与新增 SVG 静态资源，不修改任何编译脚本或工作流；`ci_config.py check` 与命名基线比对通过，README/专题文档中的相对文件链接与内部锚点经脚本逐项检查有效。
+
 ## [2026-12-17] 解耦规范化 CI 配置，加固北京时间与三节点 NTP 默认值
 
 ### 背景

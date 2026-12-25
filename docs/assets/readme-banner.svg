@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">OpenWRT-CI — ImmortalWrt Custom Firmware Factory</title>
+  <desc id="desc">H5000M, AP3000M and x86_64 custom OpenWrt cloud build banner</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0B1224"/>
+      <stop offset="0.52" stop-color="#102A4C"/>
+      <stop offset="1" stop-color="#0A3D4F"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="70" y1="50" x2="580" y2="270" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#38BDF8"/>
+      <stop offset="0.55" stop-color="#22D3EE"/>
+      <stop offset="1" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="badgeBg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#38BDF8" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#34D399" stop-opacity="0.10"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(940 110) rotate(90) scale(260)">
+      <stop stop-color="#22D3EE" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(220 280) rotate(90) scale(220)">
+      <stop stop-color="#3B82F6" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" stroke="#7DD3FC" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#020617" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#grid)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#glow1)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#glow2)"/>
+
+  <!-- Decorative circuit traces -->
+  <g stroke="#38BDF8" stroke-opacity="0.22" stroke-width="1.5">
+    <path d="M620 40H710L750 80H830"/>
+    <path d="M650 285H735L775 245H880"/>
+    <circle cx="830" cy="80" r="4" fill="#38BDF8" fill-opacity="0.7"/>
+    <circle cx="880" cy="245" r="4" fill="#34D399" fill-opacity="0.7"/>
+  </g>
+
+  <!-- Emblem -->
+  <g filter="url(#shadow)">
+    <rect x="60" y="58" width="88" height="88" rx="24" fill="url(#badgeBg)" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="80" y="112" width="48" height="20" rx="5" stroke="url(#accent)" stroke-width="2.8"/>
+    <circle cx="89" cy="122" r="2.2" fill="#34D399"/>
+    <circle cx="98" cy="122" r="2.2" fill="#38BDF8"/>
+    <path d="M104 104V96M94 104L91 95M114 104L117 95" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M91 85C98 78 110 78 117 85M97 91C101 87 107 87 111 91" stroke="#22D3EE" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="104" cy="95" r="1.8" fill="#34D399"/>
+  </g>
+
+  <!-- Main typography -->
+  <text x="170" y="112" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="58" font-weight="800" letter-spacing="-1.5" fill="#F8FAFC">OpenWRT-CI</text>
+  <text x="62" y="184" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="23" font-weight="600" fill="#7DD3FC">ImmortalWrt Custom Firmware Cloud Factory</text>
+  <text x="62" y="215" font-family="'PingFang SC','Microsoft YaHei',ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="500" fill="#CBD5E1">5G CPE · Wi-Fi 6/7 路由 · x86_64 软路由全矩阵自动构建与在线升级</text>
+
+  <!-- Feature pills -->
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" font-weight="600">
+    <rect x="60" y="238" width="126" height="30" rx="15" fill="#0EA5E9" fill-opacity="0.16" stroke="#38BDF8" stroke-opacity="0.35"/>
+    <text x="123" y="258" text-anchor="middle" fill="#BAE6FD">MT5700 · Rust</text>
+
+    <rect x="198" y="238" width="124" height="30" rx="15" fill="#10B981" fill-opacity="0.14" stroke="#34D399" stroke-opacity="0.35"/>
+    <text x="260" y="258" text-anchor="middle" fill="#A7F3D0">FM350-GL</text>
+
+    <rect x="334" y="238" width="104" height="30" rx="15" fill="#6366F1" fill-opacity="0.18" stroke="#818CF8" stroke-opacity="0.35"/>
+    <text x="386" y="258" text-anchor="middle" fill="#C7D2FE">NetWiz</text>
+
+    <rect x="450" y="238" width="150" height="30" rx="15" fill="#38BDF8" fill-opacity="0.12" stroke="#7DD3FC" stroke-opacity="0.28"/>
+    <text x="525" y="258" text-anchor="middle" fill="#E0F2FE">Online Upgrade</text>
+  </g>
+  <text x="62" y="296" font-family="Inter, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" fill="#94A3B8">ci-config.json · reusable WRT-CORE · deterministic naming · sha256 verified</text>
+
+  <!-- Right-side CPE & topology illustration -->
+  <g filter="url(#shadow)">
+    <!-- Orbit rings -->
+    <ellipse cx="955" cy="165" rx="185" ry="108" stroke="#38BDF8" stroke-opacity="0.16" stroke-dasharray="5 7"/>
+    <ellipse cx="955" cy="165" rx="142" ry="82" stroke="#34D399" stroke-opacity="0.18"/>
+
+    <!-- CPE body -->
+    <rect x="886" y="110" width="138" height="110" rx="26" fill="#0F1E36" stroke="#38BDF8" stroke-opacity="0.6" stroke-width="1.8"/>
+    <rect x="900" y="124" width="110" height="82" rx="18" fill="#132B49"/>
+    <text x="955" y="158" text-anchor="middle" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="26" font-weight="800" fill="#F8FAFC">5G</text>
+    <text x="955" y="181" text-anchor="middle" font-family="Inter, ui-monospace, monospace" font-size="12" font-weight="600" letter-spacing="2" fill="#38BDF8">CPE · Wi-Fi 7</text>
+    <rect x="924" y="194" width="62" height="4" rx="2" fill="url(#accent)"/>
+
+    <!-- Antennas -->
+    <path d="M910 110V72M1000 110V72" stroke="#7DD3FC" stroke-width="5" stroke-linecap="round"/>
+    <path d="M888 62C900 48 920 48 932 62M990 62C1002 48 1022 48 1034 62" stroke="#22D3EE" stroke-width="2.5" stroke-linecap="round" opacity="0.85"/>
+    <path d="M878 48C895 28 925 28 942 48M980 48C997 28 1027 28 1044 48" stroke="#38BDF8" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+
+    <!-- Satellite nodes -->
+    <g>
+      <rect x="768" y="68" width="96" height="38" rx="12" fill="#0B172B" stroke="#38BDF8" stroke-opacity="0.45"/>
+      <circle cx="786" cy="87" r="4" fill="#34D399"/>
+      <text x="800" y="91" font-family="Inter, ui-monospace, monospace" font-size="12" font-weight="700" fill="#E2E8F0">H5000M</text>
+    </g>
+    <g>
+      <rect x="1052" y="76" width="98" height="38" rx="12" fill="#0B172B" stroke="#34D399" stroke-opacity="0.45"/>
+      <circle cx="1070" cy="95" r="4" fill="#38BDF8"/>
+      <text x="1084" y="99" font-family="Inter, ui-monospace, monospace" font-size="12" font-weight="700" fill="#E2E8F0">FM350-GL</text>
+    </g>
+    <g>
+      <rect x="780" y="232" width="102" height="38" rx="12" fill="#0B172B" stroke="#818CF8" stroke-opacity="0.5"/>
+      <circle cx="798" cy="251" r="4" fill="#818CF8"/>
+      <text x="812" y="255" font-family="Inter, ui-monospace, monospace" font-size="12" font-weight="700" fill="#E2E8F0">AP3000M</text>
+    </g>
+    <g>
+      <rect x="1044" y="226" width="106" height="38" rx="12" fill="#0B172B" stroke="#22D3EE" stroke-opacity="0.45"/>
+      <circle cx="1062" cy="245" r="4" fill="#22D3EE"/>
+      <text x="1076" y="249" font-family="Inter, ui-monospace, monospace" font-size="12" font-weight="700" fill="#E2E8F0">x86_64</text>
+    </g>
+
+    <!-- Connection lines -->
+    <path d="M864 100L890 124M1052 108L1020 132M882 238L902 216M1044 232L1020 214" stroke="url(#accent)" stroke-width="2" stroke-dasharray="4 4"/>
+  </g>
+
+  <!-- Status chip -->
+  <g>
+    <rect x="1056" y="24" width="114" height="28" rx="14" fill="#34D399" fill-opacity="0.14" stroke="#34D399" stroke-opacity="0.4"/>
+    <circle cx="1074" cy="38" r="4" fill="#34D399"/>
+    <text x="1085" y="42" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#A7F3D0">Actions CI</text>
+  </g>
+</svg>
