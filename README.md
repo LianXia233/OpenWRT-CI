@@ -60,7 +60,7 @@
 
 ### 1. 下载固件
 
-- **在线工坊（推荐）**：打开 [**lianxia233.github.io/OpenWRT-CI**](https://lianxia233.github.io/OpenWRT-CI/)，按机型、模组方案或镜像格式筛选；页面实时读取 GitHub Releases API，并提供下载加速选项。
+- **在线工坊（推荐）**：打开 [**lianxia233.github.io/OpenWRT-CI**](https://lianxia233.github.io/OpenWRT-CI/)，按机型、模组方案或镜像格式筛选并搜索；页面实时读取 GitHub Releases API（带会话缓存与参考矩阵回退），支持三档下载加速、SHA256 校验文件直达、X86 UEFI/Legacy 标识以及保留原壁纸资源的自定义背景面板。页面实现细节见 [Pages 维护说明](docs/pages-maintenance.md)。
 - **GitHub Releases**：直接前往 [Releases 列表](https://github.com/LianXia233/OpenWRT-CI/releases)，在对应归组下按机型前缀查找文件。
 
 **认清文件后缀，选对刷机方式：**
@@ -347,7 +347,9 @@ OpenWRT-CI/
 │       ├── lib/naming.sh           # 产物命名、Tag 与升级正则唯一真源
 │       └── verify-artifact-naming.sh
 ├── docs/                           # GitHub Pages 在线工坊 + 项目专题文档
-│   ├── index.html / assets/        # 在线固件下载落地页（app.js / styles.css / 横幅 SVG）
+│   ├── index.html / assets/        # 在线固件工坊页面（index.html / app.js / styles.css / 横幅 SVG）
+│   ├── bg.jpg                      # 壁纸 1 本地兜底背景（与壁纸 1 远程原图同字节，勿删）
+│   ├── pages-maintenance.md        # 在线工坊前端实现、壁纸保留约束与本地预览说明
 │   ├── build-system.md             # CI 架构、预编译与命名守卫深度解析
 │   └── customization.md            # 自定义配置、加包、新增机型实操指南
 ├── CHANGELOG.md                    # 详细构建变更与修复记录
@@ -360,6 +362,7 @@ OpenWRT-CI/
 | 文档 / 文件 | 适合谁看 | 内容 |
 | :--- | :--- | :--- |
 | [自定义与二次构建指南](docs/customization.md) | 想改默认 IP/Wi-Fi、加插件、增机型的用户 | `DEFAULTS.txt` 约束、追加包、启用配置驱动组件、新增配置条目与自检流程 |
+| [Pages 在线工坊维护说明](docs/pages-maintenance.md) | 维护 GitHub Pages 下载页的开发者 | 壁纸原图与本地 `bg.jpg` 保留约束、Releases 解析与缓存回退、无障碍与响应式交互、本地预览方法 |
 | [CI 构建系统详解](docs/build-system.md) | 想理解或维护流水线的开发者 | `ci-config.json` 解耦、Rust/Go 预编译、在线升级正则推导、命名守卫与本地验证 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 追踪历史变更的用户 | 每次重要重构、Bug 修复与配置漂移处理的背景与验证记录 |
 | [`.github/ci-config.json`](.github/ci-config.json) | 构建矩阵维护者 | 16 个配置定义、3 个源码仓库映射、默认主题/时区/NTP |
